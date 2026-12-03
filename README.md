@@ -32,6 +32,10 @@ Workspace menu → **Open Workspace** → this folder. The four collections appe
 *API Specs*. Select the environment of a collection (top right) before you send: `edc10-local` for the EDC 1.0
 collections, `local-orbstack` for the EDC 0.12 one.
 
+The collections on the left, the specs below them; a spec opens in the API Designer with its operations:
+
+![Bruno: collections, API Specs panel, the ICHub backend spec](docs/screenshots/bruno-api-specs.jpg)
+
 ## 3. Start a stack
 
 You need [OrbStack](https://orbstack.dev) (or Docker Desktop for the EDC 1.0 stack), the [Bruno CLI](https://docs.usebruno.com/bru-cli/overview)
@@ -100,6 +104,18 @@ cd ../tractusx-edc012-community-2026       && bru run --env local-orbstack --san
 In the app: open a collection, select its environment, **Runner → Run**, or send the requests one by one. Each request
 explains itself in its **Docs** tab; **Tests** shows what it checked. Tags run a part: `--tags=smoke` checks whether a
 stack answers.
+
+A request of the EDC 0.12 collection against the umbrella (environment `local-orbstack`): the consumer asks the
+provider's catalog and gets the offer with its policy (Membership, FrameworkAgreement, UsagePurpose):
+
+![Bruno: EDC 0.12, Find the offer in the catalog, 200 OK](docs/screenshots/bruno-edc012-catalog.jpg)
+
+The EDC 1.0 Industry Core collection: its **Overview** with the documentation (what is tested, folder by folder), and
+the Runner with every check passed (both from earlier versions of the collection, with 38 and 77 requests; today 121):
+
+![Bruno: the Overview of the EDC 1.0 Industry Core collection](edc-1.0-stack/docs/screenshots/bruno-collection-docs.png)
+
+![Bruno Runner: all requests passed](edc-1.0-stack/docs/screenshots/bruno-runner-77-passed.jpg)
 
 ## 5. The API specs
 

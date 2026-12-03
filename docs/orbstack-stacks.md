@@ -20,6 +20,19 @@ EDC 1.0 stack is not an umbrella.
 | Kubernetes → Pods | `health-dataspace` | not part of these stacks (MVHD's UI); never touched by the tools here |
 | **Containers** | `tractus-x-edc-1-0` | **EDC 1.0**: the compose project of [`edc-1.0-stack/`](../edc-1.0-stack), 19 containers with ICHub |
 
+**Kubernetes → Pods**, group `umbrella`: the EDC 0.12 umbrella (here the consumer's control plane is selected),
+next to `ingress-nginx`, `kube-system` and `health-dataspace`:
+
+![OrbStack: Pods, group umbrella (EDC 0.12)](screenshots/orbstack-pods-umbrella.jpg)
+
+**Containers**, group `tractus-x-edc-1-0`: the EDC 1.0 stack, one container per service (here the ICHub backend with
+its port 127.0.0.1:19800 and its compose labels):
+
+![OrbStack: Containers, group tractus-x-edc-1-0 (EDC 1.0)](screenshots/orbstack-containers-edc10.jpg)
+
+The bin icon next to a pod or container deletes it. In `umbrella` that loses data (see below); use
+`tools/stacks.sh` to stop and start.
+
 ## The two stacks
 
 | | EDC 0.12 (`edc012`) | EDC 1.0 (`edc10`) |
