@@ -1,0 +1,52 @@
+meta {
+  name: 02-Create the asset
+  type: http
+  seq: 2
+  tags: [
+    provide
+    positive
+    edc
+  ]
+}
+
+post {
+  url: {{provider_mgmt}}/assets
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+    "@type": "Asset",
+    "@id": "{{asset_id}}",
+    "properties": {
+      "description": "Local data exchange test asset (SingleLevelUsageAsBuilt-like)",
+      "http://purl.org/dc/terms/type": { "@id": "https://w3id.org/catenax/taxonomy#Submodel" }
+    },
+    "dataAddress": {
+      "@type": "DataAddress",
+      "type": "HttpData",
+      "baseUrl": "{{data_server_internal}}",
+      "proxyPath": "true",
+      "proxyMethod": "false",
+      "proxyQueryParams": "false",
+      "proxyBody": "false"
+    }
+  }
+}
+
+tests {
+  test("created (200)", function () { expect(res.getStatus()).to.equal(200); });
+  test("id matches asset_id", function () { expect(res.getBody()["@id"]).to.equal(bru.getVar("asset_id")); });
+}
+
+docs {
+  **Who:** Bob → his connector's Management API (`POST /v4/assets`).
+
+  **What:** registers an **asset**, a *pointer* to the data. `dataAddress.baseUrl` is Bob's backend, and `proxyPath: true` lets the
+  consumer append a path (here the `data_id`) when it fetches.
+
+  **Look at:** the response `@id` is the asset id. The `dataAddress` is **never** shown to partners. They only see the asset id
+  and properties in the catalog.
+}

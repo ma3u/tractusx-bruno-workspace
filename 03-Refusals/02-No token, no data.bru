@@ -1,0 +1,33 @@
+meta {
+  name: 02-No token, no data
+  type: http
+  seq: 2
+  tags: [
+    negative
+    dataplane
+  ]
+}
+
+get {
+  url: {{dataplane_endpoint}}/{{data_id}}
+  body: none
+  auth: none
+}
+
+tests {
+  test("refused with 401 or 403", function () { expect([401, 403]).to.include(res.getStatus()); });
+  test("no data in the answer", function () { expect(JSON.stringify(res.getBody() || "")).to.not.contain(bru.getVar("data_id")); });
+}
+
+script:pre-request {
+  if (!bru.getVar("dataplane_endpoint")) {
+    throw new Error("No data address yet: send 02-Consume/04-Get the data address and token first.");
+  }
+}
+
+docs {
+  **Who:** Alice → Bob's data plane, **without** an `Authorization` header.
+
+  **Expect:** **401 Unauthorized**, and none of the data in the answer. Data only flows under a contract.
+  With an empty or invalid token the data plane answers **403** (`Failed to decode token`).
+}

@@ -1,0 +1,82 @@
+meta {
+  name: 03-Wait for the EDR
+  type: http
+  seq: 3
+  tags: [
+    consume
+    positive
+    edc
+  ]
+}
+
+post {
+  url: {{consumer_mgmt}}/edrs/request
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+    "@type": "QuerySpec",
+    "filterExpression": [
+      { "@type": "Criterion", "operandLeft": "contractNegotiationId", "operator": "=", "operandRight": "{{negotiation_id}}" }
+    ]
+  }
+}
+
+script:post-response {
+  // The negotiation and the transfer it starts take a few seconds. Instead of asking you to click
+  // again, this request keeps asking the consumer connector itself: up to 15 times, 2 s apart.
+  function pick(rows) {
+    if (Array.isArray(rows) && rows.length > 0) {
+      bru.setVar("transfer_process_id", rows[0].transferProcessId);
+      bru.setVar("agreement_id", rows[0].agreementId);
+      return true;
+    }
+    return false;
+  }
+  let attempt = 1;
+  let ready = pick(res.getBody());
+  while (!ready && attempt < 15) {
+    await bru.sleep(2000);
+    attempt += 1;
+    const r = await bru.sendRequest({
+      method: "POST",
+      url: bru.getEnvVar("consumer_mgmt") + "/edrs/request",
+      headers: { "X-Api-Key": bru.getEnvVar("connector_api_key"), "Content-Type": "application/json" },
+      data: {
+        "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+        "@type": "QuerySpec",
+        "filterExpression": [ { "@type": "Criterion", "operandLeft": "contractNegotiationId", "operator": "=", "operandRight": bru.getVar("negotiation_id") } ]
+      }
+    });
+    ready = pick(r && r.data);
+  }
+  bru.setVar("edr_poll_attempt", attempt);
+  bru.setVar("edr_ready", ready ? "yes" : "no");
+}
+
+tests {
+  const attempt = bru.getVar("edr_poll_attempt");
+  test("EDR ready (after " + attempt + " request(s))", function () { expect(bru.getVar("edr_ready")).to.equal("yes"); });
+  test("contract agreed (agreement id)", function () { expect(bru.getVar("agreement_id")).to.be.a("string").and.not.empty; });
+  test("transfer process id", function () { expect(bru.getVar("transfer_process_id")).to.be.a("string").and.not.empty; });
+}
+
+script:pre-request {
+  if (!bru.getVar("negotiation_id")) {
+    throw new Error("No negotiation yet: send 02-Consume/02-Negotiate the contract (EDR) first.");
+  }
+  bru.setVar("transfer_process_id", "");
+}
+
+docs {
+  **Who:** Alice → her connector (`POST /v4/edrs/request`, query by negotiation id).
+
+  **What:** waits until the negotiation is agreed and the transfer has produced an **EDR** (Endpoint Data Reference).
+  The first answer is usually `[]`. The post-response script then asks again by itself (up to 15 × 2 s), so a **single Send is enough**.
+
+  **Look at:** the *Tests* tab shows "EDR ready (after n requests)", the **agreement id** (the signed contract) and the
+  **transfer process id**. The response body shows only the *first* answer.
+}

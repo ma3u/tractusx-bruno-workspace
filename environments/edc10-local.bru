@@ -1,0 +1,20 @@
+vars {
+  provider_mgmt: http://127.0.0.1:19181/management/v4
+  provider_dsp: http://provider:8082/api/v1/dsp/2025-1
+  provider_did: did:web:identityhub%3A7083:provider
+  provider_bpn: BPNL000000000001
+  consumer_mgmt: http://127.0.0.1:29181/management/v4
+  consumer_did: did:web:identityhub%3A7083:consumer
+  consumer_bpn: BPNL000000000002
+  connector_api_key: password
+  provider_identity_api: http://127.0.0.1:17081/api/identity/v1
+  consumer_identity_api: http://127.0.0.1:17081/api/identity/v1
+  provider_context: provider
+  consumer_context: consumer
+  provider_wallet_key: c3VwZXItdXNlcg==.c3VwZXItc2VjcmV0LWtleQo=
+  consumer_wallet_key: c3VwZXItdXNlcg==.c3VwZXItc2VjcmV0LWtleQo=
+  data_server: http://127.0.0.1:19080
+  data_server_internal: http://submodelserver:8080
+  dataplane_internal: http://tx-data-proxy:8080
+  dataplane_public: http://127.0.0.1:19190
+}

@@ -1,0 +1,72 @@
+meta {
+  name: 02-Negotiate the contract (EDR)
+  type: http
+  seq: 2
+  tags: [
+    consume
+    positive
+    edc
+  ]
+}
+
+post {
+  url: {{consumer_mgmt}}/edrs
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "@context": [
+      "https://w3id.org/catenax/2025/9/policy/odrl.jsonld",
+      "https://w3id.org/catenax/2025/9/policy/context.jsonld",
+      "https://w3id.org/edc/connector/management/v2"
+    ],
+    "@type": "ContractRequest",
+    "counterPartyAddress": "{{provider_dsp}}",
+    "protocol": "dataspace-protocol-http:2025-1",
+    "policy": {
+      "@id": "{{offer_id}}",
+      "@type": "Offer",
+      "assigner": "{{provider_did}}",
+      "target": "{{asset_id}}",
+      "permission": [
+        {
+          "action": "use",
+          "constraint": [
+            {
+              "and": [
+                { "leftOperand": "Membership", "operator": "eq", "rightOperand": "active" },
+                { "leftOperand": "FrameworkAgreement", "operator": "eq", "rightOperand": "DataExchangeGovernance:1.0" },
+                { "leftOperand": "UsagePurpose", "operator": "isAnyOf", "rightOperand": ["cx.core.industrycore:1"] }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
+
+tests {
+  test("negotiation started (200)", function () { expect(res.getStatus()).to.equal(200); });
+  test("negotiation id returned", function () { expect(res.getBody()["@id"]).to.be.a("string").and.not.empty; });
+  bru.setVar("negotiation_id", res.getBody()["@id"]);
+  bru.setVar("transfer_process_id", "");
+}
+
+script:pre-request {
+  if (!bru.getVar("offer_id")) {
+    throw new Error("No offer yet: send 02-Consume/01-Find the offer in the catalog first.");
+  }
+}
+
+docs {
+  **Who:** Alice → her connector (`POST /v4/edrs`) → Bob's connector over DSP.
+
+  **What:** starts a **contract negotiation** for the offer, and automatically a **transfer** right after the agreement
+  (Tractus-X "EDR negotiation"). The body repeats the offer's policy. It must match what Bob offered, or the negotiation fails.
+
+  **Look at:** the response is only an id (`negotiation_id`). The negotiation runs **asynchronously**: Bob's connector checks
+  Alice's credentials against the **usage policy** and sends back an agreement.
+}

@@ -1,0 +1,6 @@
+{
+  "version": "1",
+  "name": "Tractus-X EDC 1.0 data exchange (local stack)",
+  "type": "collection",
+  "ignore": ["node_modules", ".git"]
+}
