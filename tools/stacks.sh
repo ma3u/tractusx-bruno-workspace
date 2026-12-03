@@ -12,7 +12,7 @@
 #            (registry, control and data planes, data backend) and keeps the vaults, Postgres, IdentityHubs,
 #            IssuerService and BDRS. "start" scales them back. Nothing has to be seeded again. Its ingress
 #            controller (namespace ingress-nginx) stops and starts with it: it holds localhost:80 and :443.
-#   edc10    Tractus-X EDC 1.0 Industry Core: docker compose project "tx-edc10" (edc-1.0-stack, with the ICHub).
+#   edc10    Tractus-X EDC 1.0 Industry Core: docker compose project "tractus-x-edc-1-0" (edc-1.0-stack, with the ICHub).
 #            Its runtimes keep everything in memory, so "stop" removes the containers and "start" builds the
 #            stack again (stack.sh up, ichub.sh up: about 3 minutes). Then run tools/sync-secrets.sh in the
 #            onboarding collection.
@@ -111,9 +111,9 @@ status() {
     printf '%-8s %-10s %8s  %s\n' edc012 absent - "namespace $NS not installed (tools/orbstack-umbrella.sh install)"
   fi
   local ids n all
-  ids=$(D ps -q --filter label=com.docker.compose.project=tx-edc10)
+  ids=$(D ps -q --filter label=com.docker.compose.project=tractus-x-edc-1-0)
   n=$(echo "$ids" | grep -c . || true)
-  printf '%-8s %-10s %6s MB  %s\n' edc10 "$n up" "$(mem $ids)" "Tractus-X EDC 1.0 Industry Core (compose tx-edc10)"
+  printf '%-8s %-10s %6s MB  %s\n' edc10 "$n up" "$(mem $ids)" "Tractus-X EDC 1.0 Industry Core (compose tractus-x-edc-1-0)"
   if [ -n "$(mvhd_dir)" ]; then
     ids=$(D ps -q --filter label=com.docker.compose.project=$MVHD_PROJECT --filter "label=com.docker.compose.project.working_dir=$(mvhd_dir)")
     n=$(echo "$ids" | grep -c . || true)
@@ -139,7 +139,7 @@ status() {
   D compose ls -a --format json 2>/dev/null |
     python3 -c 'import json,sys
 for p in json.load(sys.stdin):
-    if p["Name"] not in ("tx-edc10", "'$MVHD_PROJECT'"): print("  compose %-32s %s" % (p["Name"], p["Status"]))' || true
+    if p["Name"] not in ("tractus-x-edc-1-0", "'$MVHD_PROJECT'"): print("  compose %-32s %s" % (p["Name"], p["Status"]))' || true
   for c in $(kind get clusters 2>/dev/null); do
     [ "$c" = simpl ] && continue
     printf '  kind    %-32s %s\n' "$c" "$(D inspect -f '{{.State.Status}}' "$c-control-plane" 2>/dev/null || echo '?')"
@@ -212,11 +212,11 @@ start_edc012() {
 # --- edc10 ----------------------------------------------------------------------------------------------------------
 stop_edc10()  { (cd "$EDC10_DIR" && ./stack.sh down); }
 start_edc10() {
-  if [ -n "$(D ps -q --filter label=com.docker.compose.project=tx-edc10)" ]; then
+  if [ -n "$(D ps -q --filter label=com.docker.compose.project=tractus-x-edc-1-0)" ]; then
     echo "edc10 is running already; to rebuild it: stop edc10, then start edc10"; return 0
   fi
   # shellcheck disable=SC2046
-  check_ports edc10 $(cd "$EDC10_DIR" && D compose -p tx-edc10 --profile '*' -f docker-compose.yml config --format json | compose_ports)
+  check_ports edc10 $(cd "$EDC10_DIR" && D compose -p tractus-x-edc-1-0 --profile '*' -f docker-compose.yml config --format json | compose_ports)
   check_memory edc10
   (cd "$EDC10_DIR" && ./stack.sh up && ./ichub.sh up)
   echo "Next: tools/sync-secrets.sh in the onboarding collection (the STS secret is new)."

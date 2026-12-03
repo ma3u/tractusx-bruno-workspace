@@ -58,7 +58,7 @@ stacks get in each other's way. `tools/stacks.sh` does both:
 | Stack | What | Stop | Start |
 |---|---|---|---|
 | `edc012` | Tractus-X EDC 0.12.3, umbrella 26.06.01 (k8s namespace `umbrella`) | scales the registry, control and data planes, data backend and the ingress controller to 0 (about 1.6 GB; frees localhost:80 and :443). The vaults run in dev mode and BDRS in memory, so they keep running: nothing has to be seeded again | scales them back, waits until both control planes have seen their data plane again and warms up one catalog request (about 3 minutes) |
-| `edc10` | Tractus-X EDC 1.0 Industry Core (compose `tx-edc10`) | removes its containers (its runtimes keep everything in memory anyway) | `stack.sh up` and `ichub.sh up`, about 3 minutes; then `tools/sync-secrets.sh` in the onboarding collection |
+| `edc10` | Tractus-X EDC 1.0 Industry Core (compose `tractus-x-edc-1-0`) | removes its containers (its runtimes keep everything in memory anyway) | `stack.sh up` and `ichub.sh up`, about 3 minutes; then `tools/sync-secrets.sh` in the onboarding collection |
 | `mvhd` | Minimum Viable Health Dataspace v2 (compose `minimumviablehealthdataspacev2`, its main checkout) | `docker compose stop`: containers and volumes stay | `docker compose start`: Vault unseals itself, the seeded data is still there. The first start is `scripts/bootstrap-jad.sh` in the MVHD checkout |
 | `simpl` | the kind cluster `simpl` | stops its three containers; data stays | starts them, waits for the node |
 
