@@ -10,7 +10,7 @@ and stops the local stacks one by one (EDC 0.12, EDC 1.0, MVHD, simpl).
 | `collections/tractusx-edc10-data-exchange` | **EDC 1.0** one data exchange, step by step. 18 requests, 41 tests |
 | `collections/tractusx-edc10-industry-core` | **EDC 1.0** Industry Core end to end (CX-0126, CX-0127), Management API v4, Registry API. 121 requests, 271 tests |
 | `collections/tractusx-edc012-community-2026` | **EDC 0.12.3** on the Tractus-X umbrella 26.06.01 (Kubernetes): the same data exchange, the way it runs today. 18 requests, 43 tests |
-| `edc-1.0-stack/` | the local EDC 1.0 stack (docker compose): three connectors, IdentityHub, IssuerService, BDRS, DTR, ICHub |
+| `edc-1.0-stack/` | the local EDC 1.0 stack (docker compose): three connectors, IdentityHub, IssuerService, BDRS, DTR, ICHub; `ichub-mcp.sh` and a [guide](edc-1.0-stack/docs/ichub-mcp-claude-code.md) to ask ICHub from an AI client (MCP) |
 | `specs/` | 13 OpenAPI specs, shown in Bruno's **API Specs** panel; sources and licenses in [`specs/NOTICE.md`](specs/NOTICE.md) |
 | `GLOSSARY.md` | EDR, DSP, DCP, DID, BPN, BDRS, DTR, AAS, VC/VP, STS, ODRL, … ([read it](GLOSSARY.md)); every collection's *Overview* has the same table |
 | `tools/` | `stacks.sh` (start, stop, status of edc012, edc10, mvhd, simpl), `orbstack-umbrella.sh` (install the umbrella), `sync-glossary.py`, `openapi-31-to-30.py` |
@@ -102,6 +102,29 @@ The **API Specs** panel shows the OpenAPI document of every API the collections 
 (Identity, Credentials, Presentation, STS), IssuerService, BDRS, the DTR (AAS Registry SSP-001), the AAS Submodel
 Service (SSP-003), the Industry Core unique-ID push and the ICHub backend. Open one to read its operations next to the
 requests that use them.
+
+## 6. Ask ICHub from an AI client (MCP)
+
+The Industry Core Hub has an MCP server (the *MCP add-on*, in newer builds *MCP KIT*): Claude Code, Claude Desktop,
+Cursor or VS Code with Copilot can then list partners, discover their twins over the dataspace and read part data in
+plain language. The guide [`edc-1.0-stack/docs/ichub-mcp-claude-code.md`](edc-1.0-stack/docs/ichub-mcp-claude-code.md)
+connects Claude Code, with screenshots. Without an AI client, `edc-1.0-stack/ichub-mcp.sh` lists the tools and calls one:
+
+```bash
+cd edc-1.0-stack && ./ichub-mcp.sh tools                     # the local ICHub: 18 tools, 9 read-only
+./ichub-mcp.sh call list_known_partners                      # [{"bpnl": "BPNL000000000002", "name": "Alice"}]
+claude mcp add --transport http --scope project ichub-local http://127.0.0.1:19800/addons/mcp-addon/mcp
+```
+
+Tested on 3 December 2026 against two ICHubs, read-only tools only:
+
+| ICHub | Tools | What worked | What did not |
+|---|---|---|---|
+| local, EDC 1.0 stack (Bob) | 18 (9 read-only), `/addons/mcp-addon/mcp`, no auth | partners (Alice), catalog parts (Sensor housing 09689); Claude Code called it from a session | — |
+| Community Days sandbox, Caesar (`BPNL000000000065`), API key | 20 (11 read-only), `/addons/mcp-kit/mcp` | 6 partners, the same Copilot showed at the demo; 2 catalog parts; registry offers of Kleo and HARTING; Kleo's twin with 4 submodels, read over the dataspace | Artemis' connector: 502. Train Operator, Siemens Mobility: ICHub fails (`find_connector_by_bpn` on `None`). Kleo's PartTypeInformation: `governance_not_found`, Caesar has no usage policy for that aspect |
+
+The details, and how to connect the sandbox with `--scope local` so its key stays out of the repository, are in
+section 6 of the guide.
 
 ## Where the collections come from
 
