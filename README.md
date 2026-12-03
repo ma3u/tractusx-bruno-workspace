@@ -127,6 +127,11 @@ Tested on 3 December 2026 against two ICHubs, read-only tools only:
 The details, and how to connect the sandbox with `--scope local` so its key stays out of the repository, are in
 section 6 of the guide.
 
+Both EDC versions work, one ICHub each: the sandbox ICHub talks to its EDC 0.12 connector (SDK dialect `saturn`), the
+local one to EDC 1.0 (`neptune`), and the AI client asks both. Why one ICHub should not serve several versions or
+dataspaces, with a UML diagram: section 7 of the guide
+([diagram](edc-1.0-stack/docs/uml/ichub-mcp-edc-versions.png)).
+
 ## Where the collections come from
 
 The EDC 1.0 collections and the stack are developed in their own repositories and copied here with `git subtree`:
