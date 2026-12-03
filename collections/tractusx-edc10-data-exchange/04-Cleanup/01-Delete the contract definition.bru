@@ -1,0 +1,26 @@
+meta {
+  name: 01-Delete the contract definition
+  type: http
+  seq: 1
+  tags: [
+    cleanup
+    positive
+    edc
+  ]
+}
+
+delete {
+  url: {{provider_mgmt}}/contractdefinitions/{{contract_definition_id}}
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("deleted (204)", function () { expect(res.getStatus()).to.equal(204); });
+}
+
+docs {
+  **Who:** Bob → Management API (`DELETE /v4/contractdefinitions/{id}`).
+
+  **What:** withdraws the offer. New partners can't find it anymore. Existing agreements stay valid.
+}

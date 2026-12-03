@@ -1,0 +1,31 @@
+meta {
+  name: 02-Consume
+  seq: 3
+}
+
+auth {
+  mode: inherit
+}
+
+docs {
+  # 02 · Consume: Alice gets the data
+
+  **Actor: consumer Alice** (`BPNL000000000002`), talking to **her own** connector (`localhost:29181`, Management API v4).
+  Her connector then talks to Bob's connector over the **Dataspace Protocol (DSP 2025-1)**. Alice never calls Bob's management API.
+
+  ```
+  Alice                 Alice's EDC                  Bob's EDC              Bob's backend
+    │ 01 catalog request ──> │ ── DSP catalog ─────────> │
+    │ <── offer + policy ─── │ <──────────────────────── │
+    │ 02 negotiate (EDR) ──> │ ── DSP negotiation ─────> │  checks credentials vs. policy
+    │                        │ <── agreement ──────────── │
+    │                        │ ── DSP transfer start ──> │
+    │                        │ <── EDR (endpoint+token) ─ │
+    │ 03 wait for EDR ─────> │                            │
+    │ 04 get address+token ─>│                            │
+    │ 05 GET data + token ─────────────────────────────> Bob's DATA PLANE ──> submodel
+    │ <──────────────────────────────────────────────── data
+  ```
+
+  **EDR** = *Endpoint Data Reference*: the address of Bob's data plane plus a short-lived token (300 s, auto-refreshed).
+}

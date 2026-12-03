@@ -1,0 +1,43 @@
+meta {
+  name: 05-Create the contract definition
+  type: http
+  seq: 5
+  tags: [
+    provide
+    positive
+    edc
+  ]
+}
+
+post {
+  url: {{provider_mgmt}}/contractdefinitions
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+    "@type": "ContractDefinition",
+    "@id": "{{contract_definition_id}}",
+    "accessPolicyId": "{{access_policy_id}}",
+    "contractPolicyId": "{{usage_policy_id}}",
+    "assetsSelector": [
+      { "@type": "Criterion", "operandLeft": "https://w3id.org/edc/v0.0.1/ns/id", "operator": "=", "operandRight": "{{asset_id}}" }
+    ]
+  }
+}
+
+tests {
+  test("created (200)", function () { expect(res.getStatus()).to.equal(200); });
+  test("id matches contract_definition_id", function () { expect(res.getBody()["@id"]).to.equal(bru.getVar("contract_definition_id")); });
+}
+
+docs {
+  **Who:** Bob → Management API (`POST /v4/contractdefinitions`).
+
+  **What:** the **contract definition** publishes the offer. It links the access policy, the usage policy and the asset
+  (selected by `assetsSelector`, here `id = asset_id`).
+
+  From now on, the asset is in Bob's catalog for everyone who passes the access policy.
+}

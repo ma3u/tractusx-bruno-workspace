@@ -1,0 +1,62 @@
+meta {
+  name: 03-Create the access policy
+  type: http
+  seq: 3
+  tags: [
+    provide
+    positive
+    edc
+  ]
+}
+
+post {
+  url: {{provider_mgmt}}/policydefinitions
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "@context": [
+      "https://w3id.org/catenax/2025/9/policy/odrl.jsonld",
+      "https://w3id.org/catenax/2025/9/policy/context.jsonld",
+      "https://w3id.org/edc/connector/management/v2"
+    ],
+    "@type": "PolicyDefinition",
+    "@id": "{{access_policy_id}}",
+    "policy": {
+      "@type": "Set",
+      "@id": "{{access_policy_id}}",
+      "permission": [
+        {
+          "action": "access",
+          "constraint": [
+            {
+              "and": [
+                { "leftOperand": "Membership", "operator": "eq", "rightOperand": "active" },
+                { "leftOperand": "FrameworkAgreement", "operator": "eq", "rightOperand": "DataExchangeGovernance:1.0" },
+                { "leftOperand": "BusinessPartnerNumber", "operator": "isAnyOf", "rightOperand": ["{{consumer_bpn}}"] }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
+
+tests {
+  test("created (200)", function () { expect(res.getStatus()).to.equal(200); });
+  test("id matches access_policy_id", function () { expect(res.getBody()["@id"]).to.equal(bru.getVar("access_policy_id")); });
+}
+
+docs {
+  **Who:** Bob → Management API (`POST /v4/policydefinitions`).
+
+  **What:** the **access policy** decides who may *see* the offer in the catalog:
+  - `Membership = active`
+  - `FrameworkAgreement = DataExchangeGovernance:1.0`
+  - `BusinessPartnerNumber isAnyOf [Alice's BPN]`
+
+  Bob's connector evaluates it against the credentials Alice presents. Another BPN wouldn't even see the offer.
+}

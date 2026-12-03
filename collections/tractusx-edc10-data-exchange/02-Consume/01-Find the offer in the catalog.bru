@@ -1,0 +1,56 @@
+meta {
+  name: 01-Find the offer in the catalog
+  type: http
+  seq: 1
+  tags: [
+    consume
+    positive
+    edc
+  ]
+}
+
+post {
+  url: {{consumer_mgmt}}/catalog/request
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+    "@type": "CatalogRequest",
+    "counterPartyAddress": "{{provider_dsp}}",
+    "counterPartyId": "{{provider_did}}",
+    "protocol": "dataspace-protocol-http:2025-1",
+    "querySpec": {
+      "@type": "QuerySpec",
+      "filterExpression": [
+        { "@type": "Criterion", "operandLeft": "https://w3id.org/edc/v0.0.1/ns/id", "operator": "=", "operandRight": "{{asset_id}}" }
+      ]
+    }
+  }
+}
+
+tests {
+  const body = res.getBody();
+  const ds = [].concat(body.dataset || []);
+  test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+  test("exactly one dataset for the asset", function () { expect(ds.length).to.equal(1); });
+  test("dataset is the asset", function () { expect(ds[0]["@id"] || ds[0].id).to.contain(bru.getVar("asset_id")); });
+  test("offer carries the usage purpose", function () { expect(JSON.stringify(ds[0].hasPolicy)).to.contain("cx.core.industrycore:1"); });
+  const offer = [].concat(ds[0].hasPolicy)[0];
+  bru.setVar("offer_id", offer["@id"]);
+  bru.setVar("offer_policy", JSON.stringify(offer.permission));
+  bru.setVar("edr_poll_attempt", 0);
+}
+
+docs {
+  **Who:** Alice → **her** connector (`POST /v4/catalog/request`) → Bob's connector over **DSP** (`counterPartyAddress` = Bob's DSP
+  endpoint, `counterPartyId` = Bob's DID).
+
+  **What:** Alice asks Bob's catalog, filtered to this run's asset id. Bob's connector checks Alice's credentials against the
+  **access policy** and returns only what she may see.
+
+  **Look at:** `dataset[0]`. Its `@id` is the asset, and `hasPolicy[0]` is the **offer** with the usage policy. The test saves the
+  offer id (`offer_id`) for the negotiation.
+}

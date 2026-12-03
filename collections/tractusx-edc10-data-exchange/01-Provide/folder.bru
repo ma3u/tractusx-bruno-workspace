@@ -1,0 +1,30 @@
+meta {
+  name: 01-Provide
+  seq: 2
+}
+
+auth {
+  mode: inherit
+}
+
+docs {
+  # 01 · Provide: Bob offers data
+
+  **Actor: provider Bob** (`BPNL000000000001`), talking to **his own** connector's Management API (`localhost:19181`, Management API v4).
+
+  The EDC separates *what* is shared from *who may see it* and *how it may be used*:
+
+  ```
+  asset ──────────────┐
+  access policy ──────┼──> contract definition  =  the offer in Bob's catalog
+  usage (contract)    │
+    policy ───────────┘
+  ```
+
+  - **Asset** = pointer to the data (here: a submodel on Bob's backend). The data itself never goes through the control plane.
+  - **Access policy** = who may *see* the offer in the catalog.
+  - **Usage policy** = what the partner must agree to in the contract.
+  - **Contract definition** = ties them together and publishes the offer.
+
+  Every run creates fresh ids (`local-asset-<run>` …), so you can run it again and again.
+}
