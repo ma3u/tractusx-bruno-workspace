@@ -1,0 +1,132 @@
+# Tractus-X EDC 1.0 local stack
+
+Two Tractus-X EDC control planes ported to Eclipse EDC **1.0.0-RC8** (fork `ma3u/tractusx-edc`, branch `edc-1.0`)
+exchanging data over DSP 2025-1 with DCP, next to the 0.12.3 umbrella on OrbStack. Local test credentials only.
+
+The Industry Core on this stack (onboarding and ICHub data exchange as sequence diagrams, TCK and regression results, Bruno
+collections, security): [docs/industry-core-on-edc10.md](docs/industry-core-on-edc10.md).
+
+```bash
+cp ../forks/tractusx-edc/edc-controlplane/edc-runtime-memory/build/libs/edc-runtime-memory.jar jars/
+./stack.sh up      # infrastructure, onboarding, connectors (about 1 minute)
+./e2e.sh           # offer -> catalog -> negotiation -> transfer -> EDR -> data -> refusals -> POST /v4/edrs (18 checks)
+./tck.sh           # the 4 Tractus-X EDC E2E TCK tests via TestLab (SDK dialect "neptune", Management API v4)
+./smoke.sh         # TestLab's connector-dtr-smoke suite: connector, DTR, Industry Core journey (17 tests)
+./cx0126.sh        # seeds part types and instances (industry-core/seed_part_type.py), runs the CX-0126 Part Type TCK
+                   # and industry-core/: cx0126-partner (TC-17 as Charlie), cx0126-planned (BOM as planned),
+                   # cx0127-built (serialized parts, CX-0127)
+./dcp-tck.sh       # DCP TCK 1.2.2 credential service and issuer suites against IdentityHub and IssuerService (95 tests)
+./security-scan.sh # trivy over every image and jar of the stack (see SECURITY.md)
+./ichub.sh up      # Industry Core Hub on the stack: backend (localhost:19800/docs) and frontend (localhost:19300)
+./ichub-journey.sh # ICHub journey on EDC 1.0: share a part type, then discover and read it as a partner (9 checks)
+./stack.sh down    # the stack is ephemeral: IdentityHub and IssuerService keep their keys in memory
+```
+
+| Component | Image / build | Role |
+|---|---|---|
+| provider, consumer, partner | `edc-runtime-memory.jar` of the `edc-1.0` branch | Tractus-X control planes of Bob, Alice and Charlie, single participant runtime, Management API v4 (`x-api-key: password`) on `localhost:19181` / `29181` / `39181` |
+| identityhub | `runtimes/identity-hub` (upstream `identityhub-bom` 1.0.0-RC8 + SQL) | wallets, DIDs (`did:web:identityhub%3A7083:<participant>`) and STS of Bob, Alice and Charlie; on `localhost:17081` (Identity API), `17082` (credentials API, DCP), `17083` (DIDs), `17084` (STS) |
+| issuerservice | `runtimes/issuerservice` (upstream `issuerservice-bom` 1.0.0-RC8 + SQL) | issues MembershipCredential, BpnCredential and DataExchangeGovernanceCredential over DCP issuance (database attestation); on `localhost:10013` (admin), `10012` (DCP issuance), `10016` (its DID) |
+| siglet-provider, siglet-consumer, siglet-partner | `images/siglet`: siglet 0.1.7 on distroless with the fixed libssl3 | data planes over Data Plane Signaling: issue (provider) and cache (consumer, partner) the access tokens of pull transfers |
+| tx-data-proxy | `tx-data-proxy/proxy.py` on `images/python` | the data endpoint behind siglet: verifies the token with siglet, forwards to the asset's `baseUrl` |
+| bdrs | `bdrs-server-memory.jar` of `repos/bpn-did-resolution-service`, branch `feat/vcdm2-presentations` | BPN to DID directory; accepts VCDM 2.0 presentations and status lists; on `localhost:18581` (management), `18582` (directory) |
+| backend | `images/echo`: `mendhak/http-https-echo:43`, upgraded | provider backend, echoes every request |
+| dtr | `images/dtr`: `sldt-digital-twin-registry:0.12.0`, upgraded, libraries on fixed patch releases | the provider's Digital Twin Registry (`local` profile, no OAuth2), AAS API on `localhost:14243/api/v3` |
+| tck-submodel, tck-stub | `repos/tractusx-testlab/.../connector-dtr-smoke/ci` (profile `tck`) | helpers of the TestLab smoke suite |
+| submodelserver | TestLab's `submodel_server.py` (stdlib) on `images/python` (`python:3.13-alpine`, upgraded, no pip, non-root) | provider submodel store used by the Bruno collection `bruno/tractusx-edc10-data-exchange` (`localhost:19080`) |
+| ichub-backend, ichub-frontend | backend built from `repos/industry-core-hub` (branch `feat/edc-1.0-local-stack`) with the SDK branch `feat/edc-1.0-neptune-0.8.x`; frontend `images/ichub-frontend` (`tractusx/industry-core-hub-frontend:main`, upgraded) | Industry Core Hub as Bob: shares part types through the provider connector and registry, discovers and reads partners' twins through the consumer connector (profile `ichub`) |
+| discovery-mock | `industry-core/discovery-mock/discovery_mock.py` (stdlib) | the central IdP, Discovery Finder and EDC Discovery ICHub's consumer side calls |
+| provider-gw | `images/gateway` (nginx) | the provider connector under one hostname (`/management`, `/api/v1/dsp`), as ICHub expects |
+| postgres, vault | `images/postgres` (`postgres:17.12-alpine`, upgraded, without `gosu`), `images/vault` (`hashicorp/vault:2.2`, upgraded) | IdentityHub/IssuerService stores and attestation table; transit key of siglet |
+
+## Repositories
+
+The stack expects its sibling checkouts next to it (`../forks`, `../repos`, `../bruno`). The work is on these branches:
+
+| Repository | Branch | What |
+|---|---|---|
+| [ma3u/tractusx-edc10-stack](https://github.com/ma3u/tractusx-edc10-stack) | `main` | this stack |
+| [ma3u/tractusx-edc](https://github.com/ma3u/tractusx-edc/tree/edc-1.0) | `edc-1.0` | Tractus-X EDC on Eclipse EDC 1.0.0-RC8 |
+| [ma3u/bpn-did-resolution-service](https://github.com/ma3u/bpn-did-resolution-service/tree/feat/vcdm2-presentations) | `feat/vcdm2-presentations` | BDRS with VCDM 2.0 presentations and status lists |
+| [ma3u/tractusx-sdk](https://github.com/ma3u/tractusx-sdk/tree/feat/edc-1.0-management-api-v4) | `feat/edc-1.0-management-api-v4`, `feat/edc-1.0-neptune-0.8.x` | SDK dialect `neptune` (Management API v4), on `main` and on ICHub's 0.8 line |
+| [ma3u/tractusx-testlab](https://github.com/ma3u/tractusx-testlab/tree/feat/edc-1.0-management-api-v4) | `feat/edc-1.0-management-api-v4` | TestLab on Management API v4, CX-0126 cases |
+| [ma3u/industry-core-hub](https://github.com/ma3u/industry-core-hub/tree/feat/edc-1.0-local-stack) | `feat/edc-1.0-local-stack` | Industry Core Hub on the stack |
+| [ma3u/tractusx-edc10-industry-core](https://github.com/ma3u/tractusx-edc10-industry-core) | `main` | Bruno collection: Industry Core end to end |
+| [ma3u/tractusx-edc10-data-exchange](https://github.com/ma3u/tractusx-edc10-data-exchange) | `main` | Bruno collection: data exchange |
+| [ma3u/tractusx-edc10-onboarding](https://github.com/ma3u/tractusx-edc10-onboarding) | `main` | Bruno collection: onboarding and identity (IdentityHub, IssuerService, BDRS) |
+
+## What `stack.sh up` does
+
+1. **Issuer:** participant context and DID, database attestation over `custom_attestation_claims`, and credential definitions for the three Catena-X credentials.
+2. **Provider and consumer in the IdentityHub:** participant context, EC key, STS account, and a published DID document with CredentialService and DataService endpoints.
+3. **Holders at the issuer:** a holder entry plus attestation claims (BPN, Catena-X membership, DataExchangeGovernance 1.0) for each participant.
+4. **Credential requests:** the IdentityHub sends a DCP credential request, and the IssuerService delivers VCDM 2.0 JOSE credentials.
+5. **BDRS:** registers the BPN → DID entries.
+6. **Connector config:** writes `config/<participant>.properties` with the STS client secret and the trusted issuer, then starts both connectors.
+7. **Data planes:** registers each siglet with its control plane (`PUT /v4/dataplanes`).
+
+## Findings on EDC 1.0 (status of this stack)
+
+- **Management API v3 → v4:** a Tractus-X connector runs as an EDC 1.0 single participant runtime with Management API v4 and API key auth. v5 needs OAuth2 principals.
+- **IdentityHub/IssuerService launchers:**
+  - The upstream 1.0 bundles have no super-user seeding any more; `runtimes/superuser-seed` adds it back.
+  - The HashiCorp vault is configured per participant context in 1.0, so this stack uses in-memory vaults.
+- **Credential format:**
+  - The IssuerService 1.0 signs credentials as **VCDM 2.0 JOSE**, and holders must request `VC2_0_JOSE`.
+  - BDRS 0.7.0 (EDC 0.18.2) rejects VCDM 2.0 presentations ("No verifier could handle the input data"), and its
+    revocation check cannot read VCDM 2.0 status list credentials (`application/vc+jwt`). The stack runs BDRS from
+    the local branch `feat/vcdm2-presentations` (still EDC 0.18.2), which fixes both; `./stack.sh bdrs` registers
+    the BPNs again after BDRS was recreated.
+- **Scope alias:**
+  - Tractus-X connectors ask for `org.eclipse.tractusx.vc.type:<Type>:read`.
+  - IdentityHub 1.0 only knows `org.eclipse.dspace.dcp.vc.type`.
+  - `config/identityhub.properties` maps the alias with `edc.identityhub.scope.*`.
+- **Data plane:**
+  - siglet issues and verifies tokens but serves no data; `tx-data-proxy` stands in for the Tractus-X data plane.
+  - siglet 0.1.7 signs access tokens with the transit key `signing-siglet` regardless of `vault.signing_key_name`.
+- **EDR token:**
+  - On the consumer, the access token stays in the data plane (siglet's token cache, `GET /tokens/<participant>/<transfer id>`).
+  - Since fork commit `1b570967` the EDR API reads it from there when `tx.edc.edr.dataplane.token.url` is set; `stack.sh` sets it.
+  - `/v4/edrs/{id}/dataaddress` returns the endpoint and the token again, and siglet renews the token.
+- **EDR negotiation:** `POST /v4/edrs` resolves the requested profile among the runtime's profiles (fork commit `02f37a77`).
+- **Presentation cache:**
+  - EDC 1.0 validates cached presentations again, including the JWT `exp`.
+  - Before fork commit `f2e4137e`, every DSP request failed with 401 once the cached presentation had expired (a few minutes after the first exchange).
+- **`Edc-Bpn` header:**
+  - The Digital Twin Registry decides on `Edc-Bpn` which twins a partner may see.
+  - Tractus-X 0.12 put the consumer BPN into the data flow (`TxDataFlowPropertiesProvider`). The EDC 1.0 signaling
+    flow controller has no such hook: it passes only the asset's `dataplaneMetadata`.
+  - `tx-data-proxy` maps the token's `counterPartyId` (DID) to the BPN (`BPN_BY_DID`) and sets `Edc-Bpn` and
+    `Edc-Contract-Agreement-Id`. It never forwards a client's `Edc-Bpn`; for a DID it cannot map it sends none, and
+    the registry then shows only `PUBLIC_READABLE` ids (fails closed).
+- **List right operands:** EDC 1.0 transforms a JSON-LD array of several values into a `List<String>` (one value into
+  a plain `String`). The cx-policy functions read only the 0.x `{"@value": …}` shapes, so `BusinessPartnerNumber
+  isAnyOf [two BPNs]` was rejected with 400 and would not have evaluated; fork commit `46d988a5` reads every shape
+  (`RightOperandValues`).
+- **Push transfers:**
+  - `tx-data-proxy` is registered as `HttpData-PUSH` data plane on both sides (`/signaling/<side>`).
+  - EDC 1.0 keeps no `dataDestination` of a v4 transfer request: the consumer's data plane chooses the destination on
+    `prepare`, and the request's `dataplaneMetadata` is what reaches it there. The SDK dialect `neptune` therefore also
+    sends the destination as `dataplaneMetadata` property `dataDestination` (SDK commit on the local branch), and the
+    consumer side of `tx-data-proxy` returns it on prepare. The provider side reads the source and posts it there.
+- **Agreement retirement:** `POST /v4/contractagreements/{id}/retire` (204, 409 when retired already) replaces
+  `/v3/contractagreements/retirements`. Its body needs `reason` in the EDC vocabulary
+  (`"@context": {"@vocab": "https://w3id.org/edc/v0.0.1/ns/"}`): the management context does not define it, and the
+  request fails with 400. A retired agreement refuses the next transfer (TERMINATED); `/unretire` makes it valid again.
+- **Agreement ids:** provider and consumer store the same agreement under **different ids** (for example Bob
+  `b660f9a3…`, Alice `c6445aa9…` for one negotiation). Bob finds his copy by asset id, not by Alice's agreement id;
+  retire and unretire need the provider's id. Bruno IC `08-Negotiation-step-by-step/14`.
+- **Suspend and resume:** `POST /v4/transferprocesses/{id}/suspend` works (SUSPENDED on both sides), but a suspended
+  transfer cannot be ended: siglet answers **resume** with 500 "SDK error" (provider TERMINATING, consumer RESUMED)
+  and the **terminate** of a suspended transfer the same way (consumer TERMINATING, provider SUSPENDED). Terminating a
+  running transfer works.
+- **Data plane answers:** like the Tractus-X data plane, `tx-data-proxy` answers 200 for any 2xx of the backend.
+- **Base image:** the Java services run on the glibc Temurin image, because the BouncyCastle LTS native library does not load on Alpine (musl).
+- **Security:** see [SECURITY.md](SECURITY.md). Every port is bound to `127.0.0.1`; three images were replaced or
+  hardened, which brought the critical findings from 21 to 2 (both not exploitable in the registry).
+- **Industry Core Hub:** runs on the stack with the SDK dialect `neptune` carried onto ICHub's SDK line (0.8.5). What it
+  took is in [INDUSTRY-CORE-PLAN.md](INDUSTRY-CORE-PLAN.md), Phase 5.
+- **Contributing upstream:** what goes to which Eclipse repository, and in which order, is in
+  [CONTRIBUTION-PLAN.md](CONTRIBUTION-PLAN.md).
+- **Demo:** preparation, a 15-minute flow and troubleshooting for the Tractus-X Community Days are in
+  [DEMO-RUNBOOK.md](DEMO-RUNBOOK.md).

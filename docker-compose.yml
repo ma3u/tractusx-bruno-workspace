@@ -1,0 +1,353 @@
+# Local Tractus-X EDC 1.0 stack: the Tractus-X EDC control plane ported to upstream Eclipse EDC 1.0.0-RC8
+# (fork ma3u/tractusx-edc, branch edc-1.0), next to the 0.12.3 umbrella on OrbStack Kubernetes.
+#
+#   ./stack.sh up        infrastructure, onboarding, then the two connectors
+#   ./stack.sh down
+#
+# Local test credentials only (Vault dev root token, API keys "password"). Nothing here is fit for production.
+
+name: tx-edc10
+
+x-java: &java
+  # glibc based: the native library of BouncyCastle LTS does not load on musl (Alpine)
+  image: eclipse-temurin:21-jre
+  restart: unless-stopped
+  environment:
+    JAVA_TOOL_OPTIONS: "-Xmx512m"
+
+services:
+  postgres:
+    # postgres:17.12-alpine without gosu, running as the postgres user (images/postgres/Dockerfile)
+    build: images/postgres
+    image: tx-edc10/postgres:17.12
+    environment:
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 20
+
+  vault:
+    build: images/vault
+    image: tx-edc10/vault:2.2
+    command: server -dev -dev-root-token-id=root -dev-listen-address=0.0.0.0:8200
+    cap_add: [IPC_LOCK]
+    ports:
+      - "127.0.0.1:18200:8200"
+    healthcheck:
+      test: ["CMD-SHELL", "VAULT_ADDR=http://127.0.0.1:8200 vault status"]
+      interval: 5s
+      retries: 20
+
+  # transit key of the siglets (created before siglet starts). siglet 0.1.7 signs access tokens with
+  # 'signing-siglet' whatever vault.signing_key_name says, so both siglets share it here; each siglet still only
+  # accepts tokens whose jti is in its own store
+  vault-init:
+    build: images/vault
+    image: tx-edc10/vault:2.2
+    environment:
+      VAULT_ADDR: http://vault:8200
+      VAULT_TOKEN: root
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        vault secrets enable transit 2>/dev/null || true
+        vault write -f transit/keys/signing-siglet type=ed25519
+    depends_on:
+      vault:
+        condition: service_healthy
+
+  identityhub:
+    <<: *java
+    command: ["java", "-Dedc.fs.config=/config/identityhub.properties", "-jar", "/jars/identity-hub.jar", "--log-level=DEBUG"]
+    volumes:
+      - ./runtimes/identity-hub/build/libs/identity-hub.jar:/jars/identity-hub.jar:ro
+      - ./config/identityhub.properties:/config/identityhub.properties:ro
+    ports:
+      - "127.0.0.1:17081:7081" # identity API (admin)
+      - "127.0.0.1:17082:7082" # credentials API (DCP: presentation query, credential storage)
+      - "127.0.0.1:17083:7083" # DIDs
+      - "127.0.0.1:17084:7084" # STS (self-issued ID tokens)
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:7080/api/check/health || exit 1"]
+      interval: 5s
+      retries: 40
+    depends_on:
+      postgres:
+        condition: service_healthy
+      vault:
+        condition: service_healthy
+
+  issuerservice:
+    <<: *java
+    command: ["java", "-Dedc.fs.config=/config/issuerservice.properties", "-jar", "/jars/issuerservice.jar", "--log-level=DEBUG"]
+    volumes:
+      - ./runtimes/issuerservice/build/libs/issuerservice.jar:/jars/issuerservice.jar:ro
+      - ./config/issuerservice.properties:/config/issuerservice.properties:ro
+    ports:
+      - "127.0.0.1:10013:10013" # issuer admin API
+      - "127.0.0.1:10015:10015" # identity API (participant contexts)
+      - "127.0.0.1:10012:10012" # issuance API (DCP: credential requests, metadata)
+      - "127.0.0.1:10016:10016" # the issuer's DID
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:10010/api/check/health || exit 1"]
+      interval: 5s
+      retries: 40
+    depends_on:
+      postgres:
+        condition: service_healthy
+      vault:
+        condition: service_healthy
+
+  # BDRS 0.7.0 verifies only VCDM 1.1 JWT presentations; EDC 1.0 connectors present VCDM 2.0 (JOSE). This runs the
+  # memory runtime of repos/bpn-did-resolution-service, branch feat/vcdm2-presentations, which accepts both
+  # (cp ../repos/bpn-did-resolution-service/runtimes/bdrs-server-memory/build/libs/bdrs-server-memory.jar jars/)
+  bdrs:
+    image: eclipse-temurin:21-jre
+    restart: unless-stopped
+    command: ["java", "-jar", "/jars/bdrs-server-memory.jar"]
+    volumes:
+      - ./jars/bdrs-server-memory.jar:/jars/bdrs-server-memory.jar:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/api/check/health || exit 1"]
+      interval: 5s
+      retries: 40
+    environment:
+      EDC_PARTICIPANT_ID: BDRS
+      EDC_CONNECTOR_NAME: BDRS
+      WEB_HTTP_PORT: "8080"
+      WEB_HTTP_PATH: /api
+      WEB_HTTP_MANAGEMENT_PORT: "8081"
+      WEB_HTTP_MANAGEMENT_PATH: /api/management
+      WEB_HTTP_MANAGEMENT_AUTH_TYPE: tokenbased
+      WEB_HTTP_MANAGEMENT_AUTH_KEY: password
+      WEB_HTTP_DIRECTORY_PORT: "8082"
+      WEB_HTTP_DIRECTORY_PATH: /api/directory
+      EDC_IAM_ISSUER_ID: did:web:bdrs
+      EDC_IAM_DID_WEB_USE_HTTPS: "false"
+      EDC_IAM_TRUSTEDISSUER_ISSUER_ID: did:web:issuerservice%3A10016:issuer
+    ports:
+      - "127.0.0.1:18581:8081" # BPN-DID management API
+      - "127.0.0.1:18582:8082" # BPN-DID directory API (needs a MembershipCredential presentation)
+
+  siglet-provider: &siglet
+    build: images/siglet
+    image: tx-edc10/siglet:0.1.7
+    restart: unless-stopped
+    environment:
+      SIGLET_CONFIG_FILE: /config/siglet.toml
+      SIGLET__STORAGE_BACKEND__TYPE: memory
+      SIGLET__VAULT__URL: http://vault:8200
+      SIGLET__VAULT__TOKEN: root
+      SIGLET__VAULT__USE_HTTP_RESOLUTION: "true"
+      SIGLET__TOKEN__ISSUER: siglet-provider
+      SIGLET__TOKEN__REFRESH_ENDPOINT: http://siglet-provider:8082/token
+      SIGLET__SIGNALING_AUTH__MODE: disabled
+      SIGLET__TOKEN_API_AUTH__MODE: disabled
+      SIGLET__MANAGEMENT_API_AUTH__MODE: disabled
+    volumes:
+      - ./config/siglet-provider.toml:/config/siglet.toml:ro
+    depends_on:
+      vault-init:
+        condition: service_completed_successfully
+
+  siglet-consumer:
+    <<: *siglet
+    environment:
+      SIGLET_CONFIG_FILE: /config/siglet.toml
+      SIGLET__STORAGE_BACKEND__TYPE: memory
+      SIGLET__VAULT__URL: http://vault:8200
+      SIGLET__VAULT__TOKEN: root
+      SIGLET__VAULT__USE_HTTP_RESOLUTION: "true"
+      SIGLET__TOKEN__ISSUER: siglet-consumer
+      SIGLET__TOKEN__REFRESH_ENDPOINT: http://siglet-consumer:8082/token
+      SIGLET__SIGNALING_AUTH__MODE: disabled
+      SIGLET__TOKEN_API_AUTH__MODE: disabled
+      SIGLET__MANAGEMENT_API_AUTH__MODE: disabled
+    volumes:
+      - ./config/siglet-consumer.toml:/config/siglet.toml:ro
+    ports:
+      - "127.0.0.1:29280:8080" # token API: the consumer's cached access tokens (GET /tokens/consumer/<transfer id>)
+
+  # the third participant (Charlie, BPNL000000000003): a partner nothing is released to (CX-0126 TC-17)
+  siglet-partner:
+    <<: *siglet
+    environment:
+      SIGLET_CONFIG_FILE: /config/siglet.toml
+      SIGLET__STORAGE_BACKEND__TYPE: memory
+      SIGLET__VAULT__URL: http://vault:8200
+      SIGLET__VAULT__TOKEN: root
+      SIGLET__VAULT__USE_HTTP_RESOLUTION: "true"
+      SIGLET__TOKEN__ISSUER: siglet-partner
+      SIGLET__TOKEN__REFRESH_ENDPOINT: http://siglet-partner:8082/token
+      SIGLET__SIGNALING_AUTH__MODE: disabled
+      SIGLET__TOKEN_API_AUTH__MODE: disabled
+      SIGLET__MANAGEMENT_API_AUTH__MODE: disabled
+    volumes:
+      - ./config/siglet-partner.toml:/config/siglet.toml:ro
+
+  # the data endpoint behind siglet (see tx-data-proxy/proxy.py)
+  tx-data-proxy:
+    build: images/python
+    image: tx-edc10/python:3.13-alpine
+    restart: unless-stopped
+    command: ["python", "-u", "/app/proxy.py"]
+    environment:
+      PROVIDER_SIGLET_URL: http://siglet-provider:8080
+      PROVIDER_DID: did:web:identityhub%3A7083:provider
+      PROVIDER_MANAGEMENT_URL: http://provider:8081/management
+      PROVIDER_API_KEY: password
+      PROVIDER_SIGNALING_URL: http://provider:8085/api/signaling
+      CONSUMER_SIGLET_URL: http://siglet-consumer:8080
+      CONSUMER_DID: did:web:identityhub%3A7083:consumer
+      CONSUMER_MANAGEMENT_URL: http://consumer:8081/management
+      CONSUMER_API_KEY: password
+      CONSUMER_SIGNALING_URL: http://consumer:8085/api/signaling
+      BPN_BY_DID: did:web:identityhub%3A7083:provider=BPNL000000000001,did:web:identityhub%3A7083:consumer=BPNL000000000002,did:web:identityhub%3A7083:partner=BPNL000000000003
+    volumes:
+      - ./tx-data-proxy/proxy.py:/app/proxy.py:ro
+    ports:
+      - "127.0.0.1:19190:8080"
+
+  # the provider's submodel store: POST /{id} stores, GET /{id} returns the document. TestLab's stdlib submodel
+  # server (ci/submodel_server.py) instead of tractusx/simple-data-backend:main, which carries critical Tomcat and
+  # Spring findings (see SECURITY.md)
+  submodelserver:
+    build: images/python
+    image: tx-edc10/python:3.13-alpine
+    restart: unless-stopped
+    command: ["python", "/ci/submodel_server.py", "--port", "8080"]
+    volumes:
+      - ../repos/tractusx-testlab/tests/e2e/connector-dtr-smoke/ci:/ci:ro
+    ports:
+      - "127.0.0.1:19080:8080"
+
+  # the provider's Digital Twin Registry, configured as in the umbrella: `local` profile (no OAuth2), no granular
+  # access control, PUBLIC_READABLE wildcard. The provider offers it as a cx-taxo:DigitalTwinRegistry asset
+  dtr:
+    # sldt-digital-twin-registry 0.12.0 with the fixed brotli library (images/dtr/Dockerfile)
+    build: images/dtr
+    image: tx-edc10/dtr:0.12.0
+    platform: linux/amd64
+    restart: unless-stopped
+    command: ["--spring.profiles.active=local"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/dtr
+      SPRING_DATASOURCE_USERNAME: dtr
+      SPRING_DATASOURCE_PASSWORD: dtr
+      SPRING_DATASOURCE_DRIVERCLASSNAME: org.postgresql.Driver
+      SPRING_SQL_INIT_PLATFORM: pg
+      REGISTRY_USE_GRANULAR_ACCESS_CONTROL: "false"
+      REGISTRY_EXTERNAL_SUBJECT_ID_WILDCARD_PREFIX: PUBLIC_READABLE
+      REGISTRY_EXTERNAL_SUBJECT_ID_WILDCARD_ALLOWED_TYPES: manufacturerPartId,digitalTwinType
+      REGISTRY_IDM_OWNING_TENANT_ID: BPNL000000000001
+    ports:
+      - "127.0.0.1:14243:4243" # AAS registry API under /api/v3
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # helpers of TestLab's connector-dtr-smoke suite (from repos/tractusx-testlab, tests/e2e/connector-dtr-smoke/ci):
+  # the engine's submodel store and a stand-in SUT that calls back later. Started by ./smoke.sh
+  tck-submodel: &tckhelper
+    build: images/python
+    image: tx-edc10/python:3.13-alpine
+    profiles: ["tck"]
+    command: ["python", "/ci/submodel_server.py", "--port", "8080"]
+    volumes:
+      - ../repos/tractusx-testlab/tests/e2e/connector-dtr-smoke/ci:/ci:ro
+
+  tck-stub:
+    <<: *tckhelper
+    command: ["python", "/ci/stub_caller.py", "--port", "8080"]
+
+  # --- Industry Core Hub (profile "ichub", ./ichub.sh up) -------------------------------------------------------
+  # the central discovery services ICHub's consumer side calls (IdP, Discovery Finder, EDC Discovery), as a mock
+  discovery-mock:
+    build: images/python
+    image: tx-edc10/python:3.13-alpine
+    profiles: ["ichub"]
+    restart: unless-stopped
+    command: ["python", "-u", "/app/discovery_mock.py"]
+    environment:
+      CONNECTORS: BPNL000000000001=http://provider-gw:8080/api/v1/dsp,BPNL000000000002=http://consumer:8082/api/v1/dsp
+    volumes:
+      - ./industry-core/discovery-mock/discovery_mock.py:/app/discovery_mock.py:ro
+
+  # the provider connector under one hostname (/management and /api/v1/dsp), see industry-core/gateway/nginx.conf
+  provider-gw:
+    # nginx-unprivileged:alpine with the fixed brotli library (images/gateway/Dockerfile)
+    build: images/gateway
+    image: tx-edc10/gateway:local
+    profiles: ["ichub"]
+    restart: unless-stopped
+    volumes:
+      - ./industry-core/gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
+  # ICHub backend as Bob (BPNL000000000001): provider connector, provider DTR, consumer connector for the consumer side
+  ichub-backend:
+    image: tx-edc10/ichub-backend:local
+    profiles: ["ichub"]
+    restart: unless-stopped
+    volumes:
+      - ./config/ichub-configuration.yml:/industry-core-hub/config/configuration.yml:ro
+    ports:
+      - "127.0.0.1:19800:8000" # ICHub API (/docs)
+
+  ichub-frontend:
+    build: images/ichub-frontend
+    image: tx-edc10/ichub-frontend:main
+    profiles: ["ichub"]
+    restart: unless-stopped
+    environment:
+      ICHUB_BACKEND_URL: http://localhost:19800/v1
+      AUTH_ENABLED: "false"
+      APP_ENVIRONMENT: development
+      # the frontend validates these even without authorisation: Bob's BPN, and a key of at least 32 characters
+      # (the backend runs without authorisation, so the key is not checked; local test value)
+      PARTICIPANT_ID: BPNL000000000001
+      API_KEY: local-test-key-not-checked-0000000000
+    ports:
+      - "127.0.0.1:19300:8080" # ICHub frontend
+
+  # the provider's backend: echoes every request
+  backend:
+    build: images/echo
+    image: tx-edc10/echo:43
+    environment:
+      HTTP_PORT: "8080"
+
+  provider: &connector
+    <<: *java
+    profiles: ["connectors"]
+    command: ["java", "-Dedc.fs.config=/config/connector.properties", "-jar", "/jars/edc-runtime-memory.jar", "--log-level=${CONNECTOR_LOG_LEVEL:-INFO}"]
+    volumes:
+      - ./jars/edc-runtime-memory.jar:/jars/edc-runtime-memory.jar:ro
+      - ./config/provider.properties:/config/connector.properties:ro
+    ports:
+      - "127.0.0.1:19181:8081" # management API
+      - "127.0.0.1:19182:8082" # DSP
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/api/check/health || exit 1"]
+      interval: 5s
+      retries: 40
+
+  consumer:
+    <<: *connector
+    volumes:
+      - ./jars/edc-runtime-memory.jar:/jars/edc-runtime-memory.jar:ro
+      - ./config/consumer.properties:/config/connector.properties:ro
+    ports:
+      - "127.0.0.1:29181:8081"
+      - "127.0.0.1:29182:8082"
+
+  partner:
+    <<: *connector
+    volumes:
+      - ./jars/edc-runtime-memory.jar:/jars/edc-runtime-memory.jar:ro
+      - ./config/partner.properties:/config/connector.properties:ro
+    ports:
+      - "127.0.0.1:39181:8081"
+      - "127.0.0.1:39182:8082"

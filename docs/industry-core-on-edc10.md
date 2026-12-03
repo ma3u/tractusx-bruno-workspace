@@ -1,0 +1,386 @@
+# The Industry Core on Tractus-X EDC 1.0
+
+This document describes how the Industry Core runs on a local Tractus-X EDC 1.0 stack (EDC 1.0.0-RC8, Management API
+v4), how participants are onboarded, which calls the Industry Core Hub makes, and how the stack was tested: the
+Dataspace Protocol and DCP TCKs, the Tractus-X TCKs, the Bruno collections and a vulnerability scan.
+
+It complements:
+- [`../README.md`](../README.md): how to start the stack and what `stack.sh up` does;
+- [`../INDUSTRY-CORE-PLAN.md`](../INDUSTRY-CORE-PLAN.md): the plan with its phases and progress;
+- [`../SECURITY.md`](../SECURITY.md): the vulnerability scan in detail.
+
+## Components
+
+| Component | Version / branch | Role |
+|---|---|---|
+| Tractus-X EDC | fork `ma3u/tractusx-edc`, branch `edc-1.0` (EDC 1.0.0-RC8) | provider and consumer connectors, classic single participant runtimes, Management API v4 |
+| IdentityHub, IssuerService | EDC 1.0.0-RC8 (`runtimes/`) | wallets, DIDs, STS; issues Membership, BPN and DataExchangeGovernance credentials (VCDM 2.0 JOSE) |
+| BDRS | `feat/vcdm2-presentations` (EDC 0.18.2) | BPN to DID directory; verifies VCDM 2.0 presentations |
+| siglet, tx-data-proxy | siglet 0.1.7, stack's `tx-data-proxy` | data plane: siglet issues and checks EDR tokens, the proxy forwards PULL requests and pushes PUSH transfers |
+| Digital Twin Registry | 0.12.0 | Bob's registry, behind his connector |
+| Industry Core Hub | backend `feat/edc-1.0-local-stack`, frontend `main` | Bob's provider UI/API and Alice's consumer side |
+| Tractus-X SDK | `feat/edc-1.0-neptune-0.8.x` (ICHub), `feat/edc-1.0-management-api-v4` (TestLab) | Management API v4 client ("neptune") |
+
+## Onboarding of the participants
+
+`./stack.sh up` onboards the provider (Bob, `BPNL000000000001`), the consumer (Alice, `BPNL000000000002`) and a
+partner (Charlie, `BPNL000000000003`): it creates the issuer, the participant contexts with keys, DIDs and STS
+accounts, issues the three credentials over DCP, registers each BPN in BDRS, starts the connectors and registers their
+data planes. Charlie is a member Bob lets into his registry but releases no part ids to (CX-0126 TC-17 from his side);
+he only pulls, so he gets no push data plane. `./stack.sh partner` adds him to a stack that is already running.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Op as Operator (stack.sh)
+    participant IS as IssuerService 1.0
+    participant DB as PostgreSQL (attestations)
+    participant IH as IdentityHub 1.0
+    participant BDRS as BDRS
+    participant EDC as Connector (EDC 1.0)
+    participant DP as siglet / tx-data-proxy
+
+    Note over Op,IS: Issuer
+    Op->>IS: POST /api/identity/v1/participants (issuer context, IssuerService endpoint)
+    IS-->>Op: issuer DID did:web:issuerservice… published
+    Op->>IS: POST /api/admin/v1/participants/{issuer}/attestations (database attestation)
+    Op->>IS: POST …/credentialdefinitions (Membership, BPN, DataExchangeGovernance)
+
+    loop provider (Bob, BPNL…01) and consumer (Alice, BPNL…02)
+        Note over Op,IH: Participant in the IdentityHub
+        Op->>IH: POST /api/identity/v1/participants (EC key, CredentialService + DSP endpoints)
+        IH-->>Op: participant context, STS client secret
+        Op->>IH: POST …/participants/{ctx}/dids/publish
+        Note over Op,DB: Holder at the issuer
+        Op->>IS: POST /api/admin/v1/participants/{issuer}/holders
+        Op->>DB: INSERT custom_attestation_claims (BPN, membership, governance 1.0)
+        Note over Op,IS: Credentials over DCP (VCDM 2.0 JOSE)
+        Op->>IH: POST …/participants/{ctx}/credentials/request
+        IH->>IS: DCP CredentialRequestMessage (self-issued ID token)
+        IS->>DB: read attestation claims
+        IS->>IH: DCP CredentialMessage: Membership, BPN, DataExchangeGovernance
+        IH-->>IH: store credentials in the wallet
+        Op->>IH: GET …/participants/{ctx}/credentials (wait for 3)
+        Note over Op,BDRS: BPN directory
+        Op->>BDRS: POST /api/management/bpn-directory {bpn, did}
+    end
+
+    Note over Op,EDC: Connectors
+    Op->>EDC: write config/{ctx}.properties (participant id + context, STS client, trusted issuer, BDRS), docker compose up
+    EDC->>IH: resolve own DID document
+    loop provider and consumer
+        Op->>EDC: PUT /management/v4/dataplanes siglet-{ctx} (HttpData-PULL)
+        Op->>EDC: PUT /management/v4/dataplanes tx-pusher-{ctx} (HttpData-PUSH)
+        EDC-)DP: Data Plane Signaling registered (siglet :8081, tx-data-proxy /signaling/{ctx})
+    end
+```
+
+Source: [`sequences/onboarding.mmd`](sequences/onboarding.mmd) (Mermaid; GitHub renders it, `mmdc` exports SVG/PNG).
+
+| Step | Call | Component |
+|---|---|---|
+| Issuer | `POST /participants` (IssuerService admin API) | the issuer's DID is published automatically |
+| Credential types | `POST /attestations`, `POST /credentialdefinitions` | database attestation, three credential definitions |
+| Participants | `POST /v1/participants` (IdentityHub identity API) | participant context, EC key, STS account, DID document |
+| Holders | `POST /holders` + attestation claims (BPN, membership) | IssuerService |
+| Credentials | `POST /credentials/request` → DCP `CredentialRequestMessage` → `CredentialMessage` | IdentityHub ↔ IssuerService (VCDM 2.0 JOSE) |
+| Directory | `POST /bpn-directory` | BDRS |
+| Connectors | `docker compose up` with STS client, trusted issuer and BDRS settings | provider, consumer |
+| Data planes | `PUT /v4/dataplanes`: siglet for `HttpData-PULL`, tx-data-proxy for `HttpData-PUSH` | Management API v4 |
+
+## Industry Core data exchange through the Industry Core Hub
+
+`./ichub-journey.sh` runs this exchange through ICHub's own API: Bob shares a catalog part with Alice, Alice finds
+Bob's registry by BPN, finds the twin by part number and reads its three aspects. Every contract and every data
+access goes over the EDC 1.0 connectors.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User (ichub-journey.sh)
+    participant HUB as Industry Core Hub
+    participant DISC as discovery-mock
+    participant CEDC as Alice's connector (consumer)
+    participant WAL as IdentityHub + BDRS
+    participant PEDC as Bob's connector (provider-gw)
+    participant DP as siglet + tx-data-proxy
+    participant DTR as Bob's Digital Twin Registry
+
+    Note over U,DTR: Provider side: Bob shares a part type with Alice
+    U->>HUB: POST /v1/partner-management/business-partner (Alice, BPNL…02)
+    U->>HUB: POST /v1/part-management/catalog-part (manufacturerPartId)
+    U->>HUB: POST /v1/share/catalog-part (Alice, customerPartId)
+    HUB->>HUB: generate PartTypeInformation, SingleLevelBomAsPlanned, SingleLevelUsageAsPlanned
+    HUB->>PEDC: Management API v4: assets, policies, contract definitions (registry + 3 aspects)
+    HUB->>DTR: POST /shell-descriptors (shell + 3 submodel descriptors, customerPartId for BPNL…02 only)
+    HUB-->>U: twin with 3 aspects
+
+    Note over U,DTR: Consumer side: find Bob's registry by BPN
+    U->>HUB: POST /v1/discover/registries {counterPartyId: BPNL…01}
+    HUB->>DISC: token, Discovery Finder, EDC Discovery (BPNL…01)
+    DISC-->>HUB: DSP base URL http://provider-gw:8080/api/v1/dsp
+    HUB->>CEDC: POST /v4/connectordiscovery/dspversionparams
+    CEDC->>PEDC: GET /.well-known/dspace-version
+    CEDC-->>HUB: DSP 2025-1 address, Bob's DID
+    HUB->>CEDC: POST /v4/catalog/request (dct:type DigitalTwinRegistry)
+    CEDC->>WAL: STS: self-issued token with access token
+    CEDC->>PEDC: DSP CatalogRequestMessage + token
+    PEDC->>WAL: DCP presentation query (Alice's CredentialService), BDRS: DID → BPN
+    WAL-->>PEDC: VCDM 2.0 presentation (Membership, BPN, DataExchangeGovernance)
+    PEDC-->>CEDC: catalog filtered by the access policy
+    CEDC-->>HUB: registry offer(s)
+
+    Note over U,DTR: Find the twin by part number
+    U->>HUB: POST /v1/discover/shells {manufacturerPartId}
+    HUB->>CEDC: POST /v4/edrs (negotiation + transfer, registry offer)
+    CEDC->>PEDC: DSP ContractRequest … Agreement, TransferRequest
+    PEDC->>DP: Data Plane Signaling: start, siglet issues the access token
+    CEDC-->>HUB: EDR (endpoint + token)
+    HUB->>DP: POST /lookup/shellsByAssetLink, GET /shell-descriptors/{id} (Bearer EDR token)
+    DP->>DP: verify token with siglet, add Edc-Bpn: BPNL…02
+    DP->>DTR: forward to the asset's baseUrl
+    DTR-->>HUB: twin as Alice may see it (customerPartId included)
+    HUB-->>U: shell descriptor
+
+    Note over U,DTR: Read the three aspects
+    U->>HUB: POST /v1/discover/shell/submodels {id, governance per aspect}
+    loop PartTypeInformation, SingleLevelBomAsPlanned, SingleLevelUsageAsPlanned
+        HUB->>CEDC: catalog request + POST /v4/edrs (asset id from subprotocolBody)
+        CEDC->>PEDC: DSP negotiation + transfer (usage policy checked against governance)
+        CEDC-->>HUB: EDR
+        HUB->>DP: GET {href} (Bearer EDR token)
+        DP->>HUB: forward to Bob's /v1/submodel-dispatcher/…
+        HUB-->>DP: aspect document
+        DP-->>HUB: aspect document
+    end
+    HUB-->>U: 3 submodels (same catenaXId)
+```
+
+Source: [`sequences/ichub-data-exchange.mmd`](sequences/ichub-data-exchange.mmd).
+
+| # | ICHub API call | What happens on EDC 1.0 |
+|---|---|---|
+| 1 | `POST /v1/partner-management/business-partner` | Alice is registered as Bob's business partner |
+| 2 | `POST /v1/part-management/catalog-part` | catalog part with manufacturer part id |
+| 3 | `POST /v1/share/catalog-part` | twin + PartTypeInformation, SingleLevelBomAsPlanned, SingleLevelUsageAsPlanned; assets, policies and contract definitions over Management API v4; shell and submodel descriptors in the registry, `customerPartId` visible to Alice's BPN only |
+| 4 | `POST /v1/discover/registries` | discovery: connector discovery (`/v4/connectordiscovery/dspversionparams`), catalog request filtered by `dct:type` DigitalTwinRegistry; DCP presentation verified by Bob's connector, BPN checked in BDRS |
+| 5 | `POST /v1/discover/shells` | EDR negotiation and transfer for the registry; lookup by part number through tx-data-proxy (siglet token, `Edc-Bpn` header) |
+| 6 | `POST /v1/discover/shell/submodels` | for each aspect: catalog + EDR negotiation from the `subprotocolBody`, then `GET <href>` with the token; tx-data-proxy forwards to Bob's submodel dispatcher |
+
+Configuration that the exchange needs on EDC 1.0 (all in `industry-core/ichub/make_config.py` and `ichub.sh`):
+- one host name for Bob's Management API and DSP endpoint (`provider-gw`), because ICHub derives both from it;
+- the unversioned DSP base URL in discovery (`…/api/v1/dsp`); connector discovery adds the 2025-1 version path;
+- a usage policy per aspect in the consumer's governance (the journey passes it in the request);
+- agreements for SingleLevelBomAsPlanned / SingleLevelUsageAsPlanned 3.0.0 next to PartTypeInformation.
+
+## Test results
+
+All runs after a full reset (`./stack.sh down && ./stack.sh up && ./ichub.sh up`), 2 Dec 2026.
+
+### Dataspace Protocol and DCP TCKs
+
+The fork's TCK harnesses (`edc-tests/e2e/dsp-tck-tests`, `edc-tests/e2e/dcp-tck-tests`) were ported to EDC 1.0 (commit
+`c006ac86` on `edc-1.0`, local) and run against an embedded runtime built from the fork's control plane:
+
+```bash
+cd ../forks/tractusx-edc
+export DOCKER_HOST=unix://$HOME/.orbstack/run/docker.sock TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
+./gradlew :edc-tests:e2e:dsp-tck-tests:test :edc-tests:e2e:dcp-tck-tests:test -DincludeTags="EndToEndTest"
+```
+
+| TCK | Version | Result | Areas |
+|---|---|---|---|
+| Dataspace Protocol TCK | 1.0.3 (also 1.0.1) | **65 of 65** | metadata 1, catalog 3, contract negotiation provider 15 / consumer 16, transfer process provider 15 / consumer 15 |
+| Decentralized Claims Protocol TCK, verifier | 1.2.2 | **22 of 22** | self-issued ID token checks (4.3.x), presentation response checks (5.x): valid, more credentials than requested, missing, revoked, not yet valid, expired, schema violation, wrong holder |
+
+In the DCP run every negative case is rejected for the reason the case is about (for example "The JWT id … was
+already used", "Credential expired.", "Not all credential subject IDs match …").
+
+Scope: both harnesses test the fork's control plane in an embedded runtime (with PostgreSQL for the DSP TCK), not
+the stack's containers. The DCP run covers the verifier suite, that is the connector's DCP verification.
+
+The DCP TCK's credential service and issuer suites run against the stack's IdentityHub and IssuerService with
+`./dcp-tck.sh` (a compose project of its own, `docker-compose.dcp-tck.yml`). The two runtimes are in-memory variants
+of `runtimes/identity-hub` and `runtimes/issuerservice` (same upstream BOMs, EDC 1.0.0-RC8) with the hooks
+IdentityHub's own TCK tests install: `runtimes/identity-hub-tck` creates the holder and accepts the TCK's scope format,
+`runtimes/issuerservice-tck` creates the issuer, the TCK's holder, an attestation and the two credential definitions
+the TCK asks for.
+
+| DCP TCK 1.2.2 package | Against | Result |
+|---|---|---|
+| `presentation.cs`, Verifiable Presentation Protocol (the TCK queries) | IdentityHub | **19 of 19** |
+| `issuance.cs`, Credential Issuance Protocol (the TCK issues) | IdentityHub | **35 of 35** |
+| `issuance.issuer`, Credential Issuance Protocol (the TCK is the holder) | IssuerService | **41 of 41** |
+
+What it took on EDC 1.0:
+- **Participant context.** The embedded runtimes need a `SingleParticipantContextSupplier`; a small test extension
+  (`edc-tests/runtime/participant-context-provider`) builds it from `edc.participant.id` and
+  `edc.participant.context.id`.
+- **Class path.** `aws-s3-core` 0.18.0 (EDC Technology AWS has no 1.0 release yet) brings the 0.18 participant
+  context SPI, whose `ParticipantContext` shadowed the 1.0 class: excluded in the test fixtures.
+- **Dataspace profiles.** EDC 1.0 keeps the participant id extraction function and the trusted issuers in each
+  dataspace profile; the tests wrap the profiles instead of the former registries.
+- **DCP TCK 1.2.2 instead of 1.0.2.** 1.0.2 is built on Jackson 2 and json-schema-validator 2.0, EDC 1.0 on Jackson 3
+  and json-schema-validator 3.0; on one class path the TCK's credential service failed. 1.2.2 uses the same
+  libraries as EDC 1.0 and contains the TCK's own JTI fix.
+- **capabilityInvocation.** Since 1.2 the DCP TCK accepts a presentation query only when the verifier's signing key
+  is a `capabilityInvocation` method of its DID document (DCP 1.0, section 4.3). The test's DID document now lists
+  it, like the documents IdentityHub publishes.
+
+The Tractus-X TCKs run through TestLab: see the next table.
+
+### Regression of the stack
+
+![Bruno regression](image.png)
+EDC 1.0 Tests for EDC 1.0 overview
+
+
+
+Every suite ran twice after a full reset: once after the critical fixes, and once more with all images of the HIGH
+fixes (patched registry, siglet, Python helpers, Vault, echo, ICHub on FastAPI 0.165 / Starlette 1.10, TestLab runner
+on Starlette 1.x).
+
+| Suite | Command | Umbrella 0.12.3 | EDC 1.0 stack |
+|---|---|---|---|
+| Data exchange, EDR, push, refusals | `./e2e.sh` | – | 18/18 |
+| Tractus-X EDC E2E TCK (TestLab) | `./tck.sh` | – | 4/4 |
+| TestLab connector-dtr-smoke (offer guard skipped by design) | `./smoke.sh` | 17/17 | 17/17 |
+| CX-0126 Part Type TCK v2.1.1 (4 tests, 35 checks) | `./cx0126.sh` | 4/4 | 4/4 |
+| CX-0126 TC-17 as Charlie, the partner without a release (4 checks) | `./cx0126.sh` (`industry-core/cx0126-partner`) | – | 1/1 |
+| CX-0126 SingleLevelBomAsPlanned / UsageAsPlanned (20 checks) | `./cx0126.sh` (`industry-core/cx0126-planned`) | – | 2/2 |
+| CX-0127 serialized parts: SerialPart, BomAsBuilt, UsageAsBuilt (30 checks) | `./cx0126.sh` (`industry-core/cx0127-built`) | – | 3/3 |
+| Bruno data exchange | `bru run -r --env edc10-local` | – | 18/18 requests, 41/41 tests |
+| Bruno Industry Core (positive and negative; partner, BOM as planned, serialized parts) | `bru run --env edc10-local --sandbox safe -r` | – | 121/121 requests, 271/271 tests |
+| Bruno onboarding and identity (positive and negative) | `tools/sync-secrets.sh && bru run --env edc10-local --sandbox safe -r` | – | 33/33 requests, 80/80 tests |
+| Industry Core Hub journey | `./ichub-journey.sh` | not deployed | 9/9 |
+| Dataspace Protocol TCK 1.0.3 | fork harness (above) | – | 65/65 |
+| DCP TCK 1.2.2, verifier suite | fork harness (above) | – | 22/22 |
+| DCP TCK 1.2.2, credential service and issuer suites | `./dcp-tck.sh` | – | 19/19, 35/35, 41/41 |
+| Industry Core Hub backend unit tests | pytest in the ICHub image | – | 637 passed, 15 skipped |
+
+The rows from `./e2e.sh` to `./dcp-tck.sh` ran once more after a full reset with the cx-policy fix (fork `46d988a5`)
+and the third participant, all green. The two Bruno rows with the partner, BOM, serialized part and identity folders
+ran after `./stack.sh down && ./stack.sh up` with the identity ports published (below), each twice in a row.
+
+## Bruno collections
+
+Three collections, all in the Bruno app's workspace and runnable from the command line:
+
+| Collection | Content | Run |
+|---|---|---|
+| [`bruno/tractusx-edc10-industry-core`](https://github.com/ma3u/tractusx-edc10-industry-core) | Industry Core end to end: Bob provides a registry and a PartTypeInformation submodel as connector assets with an Alice-only access policy and the Industry Core usage policy; Alice finds the registry in Bob's catalog, the twin by part number and reads the submodel; 8 refusals; Charlie, a partner with registry access but no released ids; bill of material as planned (CX-0126); serialized parts and bill of material as built (CX-0127); cleanup; the contract negotiation step by step on the Management API v4; the rest of the AAS Registry API | `bru run --env edc10-local --sandbox safe -r` |
+| [`bruno/tractusx-edc10-onboarding`](https://github.com/ma3u/tractusx-edc10-onboarding) | The identity layer: IdentityHub (DID documents, wallets, STS, DCP presentation query), IssuerService (DCP issuance), BDRS (BPN → DID); onboarding a new participant; 8 refusals; cleanup | `tools/sync-secrets.sh && bru run --env edc10-local --sandbox safe -r` |
+| [`bruno/tractusx-edc10-data-exchange`](https://github.com/ma3u/tractusx-edc10-data-exchange) | Data exchange on EDC 1.0: catalog, negotiation, EDR, pull, push, refusals | `bru run -r --env edc10-local` |
+
+The Industry Core collection is organised in ten folders. Each request carries its own documentation (Bruno's
+*Docs* tab) and tests; the collection's documentation explains the roles and the journey.
+
+| Folder | Requests | What it shows |
+|---|---|---|
+| `00-Preflight` | 2 | the registry answers; all three connectors have a pull data plane |
+| `01-Provide` | 10 | submodel stored; registry and PartTypeInformation offered as assets; access policies (Alice only for the submodels, Alice and Charlie for the registry: a two-BPN list operand), registry and Industry Core usage policies; offers published; twin registered with `customerPartId` for another customer only |
+| `02-Consume` | 11 | registry found in Bob's catalog, registry contract (EDR), registry address and token, twin by part number, twin read, PartTypeInformation offer found in the submodel descriptor, Industry Core contract, submodel token, PartTypeInformation fetched |
+| `03-Refusals` | 8 | no token; forged token; unknown twin; part type is no part instance; the id for another customer stays hidden; a partner the twin is not shared with finds nothing; a usage purpose Bob did not offer is refused; an unpublished asset is not in the catalog |
+| `04-Partner` | 7 | Charlie (own connector): the registry offer is in his catalog, the PartTypeInformation offer is not; registry contract and token; a lookup by Alice's part number with `Edc-Bpn` set to Alice's BPN finds nothing; the twin shows only public ids; with Alice's offer id the negotiation is TERMINATED ("Policy in scope catalog not fulfilled") |
+| `05-BOM-as-planned` | 8 | Bob offers SingleLevelBomAsPlanned 3.0.0 and a screw part type with SingleLevelUsageAsPlanned 2.0.0, adds the BOM descriptor to the twin; Alice reads the BOM, follows the child item to the screw's twin and its usage back to the housing |
+| `06-Serialized-parts` | 13 | Bob offers SerialPart 3.0.0, SingleLevelBomAsBuilt and SingleLevelUsageAsBuilt 3.0.0 of a housing and a screw, registers both PartInstance twins; Alice finds the housing by part number + serial number + `PartInstance`, reads both SerialParts and follows the BOM as built down and the usage as built back up |
+| `07-Cleanup` | 18 | 4 twins, 8 contract definitions and 4 policies deleted; assets in use by agreements cannot be deleted (409) |
+| `08-Negotiation-step-by-step` | 28 | its own offer; the Management API v4 without the EDR shortcut: `POST /contractnegotiations`, state until FINALIZED, the negotiation, its agreement, the query; the agreement by id and its negotiation; Bob's copy of the agreement (its own id on EDC 1.0); `POST /transferprocesses`, state until STARTED, the transfer, its EDR and the data; terminate (TERMINATED) and query; Bob retires the agreement, Alice's next transfer is TERMINATED, Bob reinstates it; offer withdrawn, asset kept (409). Not suspend and resume: siglet cannot end a suspended transfer (see the README's findings) |
+| `09-Registry-API` | 16 | its own twin; `GET /description`; `PUT` the twin; submodel descriptors listed, read, replaced, deleted; asset links read, added (POST adds), found with `POST /lookup/shellsByAssetLink` (as Charlie: nothing), deleted; `POST /submodel-descriptor/authorized` (registered URL 200, unknown 403); twin deleted (GET 404) |
+
+In 05 and 06 each aspect is one request for Bob (the submodel; a script creates its asset and offer) and one for Alice
+(a pre-request script negotiates the offer the twin names, as 02-Consume does step by step).
+
+The onboarding collection covers the identity components the connectors rely on:
+
+| Folder | Requests | What it shows |
+|---|---|---|
+| `00-Preflight` | 3 | IdentityHub has the participant contexts, the issuer the holders, BDRS the three BPNs |
+| `01-Identity` | 8 | Bob's DID document (EC P-256 key, no private part, CredentialService and DataService); his wallet: three VCDM 2.0 JOSE credentials from the stack's issuer; the issuer's DID document and records (status list entries); STS token with an access token for a MembershipCredential query; DCP presentation query (an enveloped presentation with exactly that credential); BDRS directory with Bob's presentation |
+| `02-Onboard` | 10 | Dave, new every run: participant context, DID published and resolvable, STS works, holder at the issuer, MembershipCredential requested; the issuer approves without attested claims, so no credential; BPN in BDRS and resolvable |
+| `03-Refusals` | 8 | Identity API without or with a wrong key, STS with a wrong secret, presentation query without a token or with Dave's token at Bob's credential service, credential request of a participant the issuer does not know (request `ERROR`), BDRS directory without or with a made-up presentation, an unpublished DID: all refused |
+| `04-Cleanup` | 4 | Dave and Eve removed from BDRS, the issuer and IdentityHub |
+
+The identity APIs it calls are published on `127.0.0.1` by `docker-compose.yml`: IdentityHub 17081 (Identity API),
+17082 (credentials API, DCP), 17083 (DIDs), 17084 (STS); IssuerService 10013 (admin), 10012 (DCP issuance), 10016 (its
+DID); BDRS 18581 (management), 18582 (directory). `did:web` documents are found by host, so the requests send
+`Host: identityhub:7083` or `Host: issuerservice:10016`. Bob's STS secret is new on every `stack.sh up`:
+`tools/sync-secrets.sh` copies it from `.secrets/provider` into the collection's `.env` (ignored by git).
+
+What the onboarding collection found:
+- **IssuerService approves a request it cannot fulfil.** Dave is a registered holder but has no row in the attestation
+  table. The issuance process becomes `APPROVED` with empty claims, then fails on the credential definition's required
+  mappings ("Failed to apply mapping definition") and is retried up to 80 times; Dave's request stays `REQUESTED` and
+  he is never told. A request without attested claims should be rejected.
+- **BDRS accepts any string as a BPN.** The management API stores a malformed BPN (204) without checking its format.
+- **Holders with a DID as id cannot be deleted** through the issuer's admin API: the encoded `%3A` in the path is
+  refused (400/404). The collection gives Dave a plain holder id.
+
+
+### In the Bruno app
+
+Bruno Desktop 3.4 on the stack, 2 Dec 2026, environment `edc10-local`.
+
+The click path through the collection "Tractus-X EDC 1.0 Industry Core", put together from screenshots of the app.
+The same animation is slide 11 of the
+[Community Days deck](https://ma3u.github.io/MinimumViableHealthDataspacev2/presentations/tractus-x-community-days/#/10);
+the [demo runbook](../DEMO-RUNBOOK.md#bruno-click-path) uses it in the demo.
+
+![Bruno click path: collection, environment, one request, its tests, the Runner with 77 passed](screenshots/bruno-click-path.gif)
+
+| Step | Click | What you see |
+|---|---|---|
+| 1 | Sidebar: **Tractus-X EDC 1.0 Industry Core** | the collection's *Overview*: 121 requests, the documentation with roles, journey and what is tested |
+| 2 | Top right: the environment selector → **edc10-local** | the local stack: Bob, Alice and Charlie on EDC 1.0.0-RC8 |
+| 3 | Sidebar: **00-Preflight → 02-All three connectors have a pull data plane**, then **Send** | `200 OK`: the data planes of the provider |
+| 4 | Response tab **Tests** | "Tests (4), Passed: 4, Failed: 0" |
+| 5 | Tab **Runner** → **Run 121 Requests** | the requests run in order, each with its status and checks |
+| 6 | Wait about 100 s | "All 121 · Passed 121 · Failed 0"; the last lines are `09-Registry-API` with `204 No Content` |
+
+The Runner at the end, recorded on 2 Dec with 77 of 77 requests and 186 of 186 tests, before
+`08-Negotiation-step-by-step` and `09-Registry-API` were added. Since 3 Dec the collection has 121 requests and 271
+tests, all passing.
+
+![Runner: 77 of 77 requests pass](screenshots/bruno-runner-77-passed.jpg)
+
+The collection's documentation (collection settings, *Docs*): roles, journey and how to run it.
+
+![Collection documentation](screenshots/bruno-collection-docs.png)
+
+`02-Consume/06-Read the digital twin`: Alice reads Bob's twin through his data plane with the registry token of her
+contract. The `manufacturerPartId` is released to her BPN (`externalSubjectId`); a `customerPartId` Bob keeps for
+another customer is not in her view (`03-Refusals/05`).
+
+![Consume: the twin as Alice sees it](screenshots/bruno-consume-read-twin.png)
+
+`03-Refusals/02-A forged token is refused`: a token Bob's data plane did not sign gets 401 from siglet. The request's
+*Docs* tab says what the refusal shows.
+
+![Refusal: a forged token](screenshots/bruno-refusal-forged-token.png)
+
+The environments use `127.0.0.1`, not `localhost`: the stack binds its ports to `127.0.0.1` only, and the Bruno app
+resolves `localhost` to `::1` first.
+
+## Security
+
+Details in [`../SECURITY.md`](../SECURITY.md). In short, after `./security-scan.sh` on 2 Dec 2026:
+
+- **CRITICAL: 25 → 2.** Both are Spring MVC findings in the Digital Twin Registry (CVE-2026-47884, CVE-2026-47890).
+  They are not exploitable in the registry, which has no view rendering and no SSE, and they are fixed only in
+  Spring 7 (upstream registry on Spring Boot 4).
+- **HIGH: every finding with a fixed version is fixed.**
+  - Jackson 2.23.0 in the fork and the IdentityHub/IssuerService launchers.
+  - Upgraded base images for PostgreSQL, Vault, the registry, nginx, echo, the ICHub frontend and the Python helpers.
+  - The registry's libraries on fixed patch releases; siglet with the fixed libssl3.
+  - ICHub and TestLab on FastAPI/Starlette 1.x and fixed Python packages; pip removed where nothing needs it.
+- **What is left:** Debian packages without a fixed version (ICHub backend and TestLab runner on `python:*-slim`) and
+  go-jose v3 in Vault.
+- **CVE-2026-126086** (presentation validation): fixed in EDC 1.0.0-RC8 and in EDC 0.18.2 (BDRS).
+- Every port of the stack is bound to `127.0.0.1`; the credentials are local test values.
+
+## NOTICE
+
+This work is licensed under the [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode).
+
+- SPDX-License-Identifier: CC-BY-4.0
+- SPDX-FileCopyrightText: 2026 Contributors to the Eclipse Foundation
