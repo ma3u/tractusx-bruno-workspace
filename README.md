@@ -2,7 +2,7 @@
 
 One clone with everything to test Tractus-X connectors locally with [Bruno](https://www.usebruno.com/): four
 collections, the OpenAPI specs of every API they call, the local EDC 1.0 stack, a glossary, and a script that starts
-and stops the stacks one by one.
+and stops the local stacks one by one (EDC 0.12, EDC 1.0, MVHD, simpl).
 
 | Folder | What |
 |---|---|
@@ -13,7 +13,7 @@ and stops the stacks one by one.
 | `edc-1.0-stack/` | the local EDC 1.0 stack (docker compose): three connectors, IdentityHub, IssuerService, BDRS, DTR, ICHub |
 | `specs/` | 13 OpenAPI specs, shown in Bruno's **API Specs** panel; sources and licenses in [`specs/NOTICE.md`](specs/NOTICE.md) |
 | `GLOSSARY.md` | EDR, DSP, DCP, DID, BPN, BDRS, DTR, AAS, VC/VP, STS, ODRL, … ([read it](GLOSSARY.md)); every collection's *Overview* has the same table |
-| `tools/` | `stacks.sh` (start, stop, status), `orbstack-umbrella.sh` (install the umbrella), `sync-glossary.py`, `openapi-31-to-30.py` |
+| `tools/` | `stacks.sh` (start, stop, status of edc012, edc10, mvhd, simpl), `orbstack-umbrella.sh` (install the umbrella), `sync-glossary.py`, `openapi-31-to-30.py` |
 
 ## 1. Get it
 
@@ -52,16 +52,34 @@ tools/orbstack-umbrella.sh preflight      # then: ingress, coredns, hosts, insta
 
 ### Stop and start the stacks one by one
 
-| Command | What it does |
-|---|---|
-| `tools/stacks.sh status` | both stacks with their memory, and the other compose projects, kind clusters and namespaces on the machine (read only) |
-| `tools/stacks.sh stop edc012` | the umbrella: scales the registry, control and data planes and the data backend to 0 (about 1.6 GB). The vaults run in dev mode and BDRS in memory, so they keep running: nothing has to be seeded again |
-| `tools/stacks.sh start edc012` | scales them back and waits until both data planes are registered (about 2 minutes) |
-| `tools/stacks.sh stop edc10` | the EDC 1.0 stack: removes its containers (its runtimes keep everything in memory anyway) |
-| `tools/stacks.sh start edc10` | `stack.sh up` and `ichub.sh up` |
+OrbStack can stop a compose project from its window, but not a Kubernetes namespace, and it does not know which
+stacks get in each other's way. `tools/stacks.sh` does both:
 
-The script always uses the kube context `orbstack` and only the namespace `umbrella` and the compose project
-`tx-edc10`; it never touches anything else.
+| Stack | What | Stop | Start |
+|---|---|---|---|
+| `edc012` | Tractus-X EDC 0.12.3, umbrella 26.06.01 (k8s namespace `umbrella`) | scales the registry, control and data planes, data backend and the ingress controller to 0 (about 1.6 GB; frees localhost:80 and :443). The vaults run in dev mode and BDRS in memory, so they keep running: nothing has to be seeded again | scales them back, waits until both control planes have seen their data plane again and warms up one catalog request (about 3 minutes) |
+| `edc10` | Tractus-X EDC 1.0 Industry Core (compose `tx-edc10`) | removes its containers (its runtimes keep everything in memory anyway) | `stack.sh up` and `ichub.sh up`, about 3 minutes; then `tools/sync-secrets.sh` in the onboarding collection |
+| `mvhd` | Minimum Viable Health Dataspace v2 (compose `minimumviablehealthdataspacev2`, its main checkout) | `docker compose stop`: containers and volumes stay | `docker compose start`: Vault unseals itself, the seeded data is still there. The first start is `scripts/bootstrap-jad.sh` in the MVHD checkout |
+| `simpl` | the kind cluster `simpl` | stops its three containers; data stays | starts them, waits for the node |
+
+```bash
+tools/stacks.sh status               # each stack, its memory, and OrbStack's limit
+tools/stacks.sh stop edc10
+tools/stacks.sh start mvhd
+```
+
+Before a start the script checks the host ports and the memory, and refuses with the reason:
+
+| Can run together? | edc012 | edc10 | mvhd | simpl |
+|---|---|---|---|---|
+| **edc012** | | yes | no: both want localhost:80 | no: both want localhost:443 |
+| **edc10** | yes | | no: both want localhost:10013 | memory |
+| **mvhd** | no | no | | memory |
+| **simpl** | no | memory | memory | |
+
+simpl alone needs about 20 GB; with OrbStack at 26 GB, stop the others first (`FORCE=1` skips the memory check).
+The script uses the kube context `orbstack` only, and never touches the namespace `health-dataspace`, other compose
+projects or kind clusters.
 
 ## 4. Run the tests
 

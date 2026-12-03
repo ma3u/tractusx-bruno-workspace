@@ -38,7 +38,7 @@ clicks. **CLI: 43/43 checks** from the Mac and from inside the cluster. 3 Dec 20
 ```bash
 ../../tools/orbstack-umbrella.sh preflight      # then: ingress, coredns, hosts, install (see the script's header)
 ../../tools/stacks.sh stop edc012               # frees about 1.6 GB, keeps vaults, databases and wallets
-../../tools/stacks.sh start edc012              # about 2 minutes, waits for the data planes
+../../tools/stacks.sh start edc012              # about 3 minutes, waits for the data planes
 ```
 
 ## Notes
