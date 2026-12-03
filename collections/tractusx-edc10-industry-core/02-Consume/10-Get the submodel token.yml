@@ -1,0 +1,68 @@
+info:
+  name: 10-Get the submodel token
+  type: http
+  seq: 10
+  tags:
+    - journey
+    - cx-0126
+    - positive
+    - edc
+
+http:
+  method: GET
+  url: "{{consumer_mgmt}}/edrs/{{pti_transfer_id}}/dataaddress?auto_refresh=true"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // Bruno keeps runtime variables per session. When this request is sent on its own, find the EDR here:
+        // by the negotiation of 02-Consume/08 and 09, or else by this run's asset id.
+        if (!bru.getVar("pti_transfer_id")) {
+          const by = bru.getVar("pti_negotiation_id")
+            ? { field: "contractNegotiationId", value: bru.getVar("pti_negotiation_id") }
+            : (bru.getVar("pti_asset_id") ? { field: "assetId", value: bru.getVar("pti_asset_id") } : null);
+          if (!by) {
+            throw new Error("No EDR for this run yet: run 01-Provide and then 02-Consume/08 and 09 first (or Runner → Run the collection).");
+          }
+          // a negotiation started a moment ago may not have produced its EDR yet: ask up to 20 times, 2 s apart
+          let rows = [];
+          for (let attempt = 1; attempt <= 20 && rows.length === 0; attempt++) {
+            if (attempt > 1) { await bru.sleep(2000); }
+            const r = await bru.sendRequest({
+              method: "POST",
+              url: bru.getEnvVar("consumer_mgmt") + "/edrs/request",
+              headers: { "X-Api-Key": bru.getEnvVar("connector_api_key"), "Content-Type": "application/json" },
+              data: {
+                "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+                "@type": "QuerySpec",
+                "sortField": "createdAt",
+                "sortOrder": "DESC",
+                "filterExpression": [ { "@type": "Criterion", "operandLeft": by.field, "operator": "=", "operandRight": by.value } ]
+              }
+            });
+            rows = (r && Array.isArray(r.data)) ? r.data : [];
+          }
+          if (rows.length === 0) {
+            throw new Error("No EDR found for " + by.field + " " + by.value + ": send 02-Consume/08 and 09 first.");
+          }
+          bru.setVar("pti_transfer_id", rows[0].transferProcessId);
+          bru.setVar("pti_agreement_id", rows[0].agreementId);
+        }
+    - type: tests
+      code: |-
+        const b = res.getBody() || {};
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("token present", function () { expect(b.authorization).to.be.a("string").and.not.empty; });
+        test("the twin's href is on the data plane of this EDR", function () { expect(bru.getVar("submodel_href").indexOf(b.endpoint)).to.equal(0); });
+        if (b.authorization) { bru.setVar("pti_token", b.authorization); }
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** the access token for the submodel. The test checks that the `href` from the twin lies on the data plane the EDR names, so the token fits the address.

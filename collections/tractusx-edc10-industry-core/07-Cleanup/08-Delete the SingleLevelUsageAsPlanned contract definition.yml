@@ -1,0 +1,29 @@
+info:
+  name: 08-Delete the SingleLevelUsageAsPlanned contract definition
+  type: http
+  seq: 8
+  tags:
+    - journey
+    - cleanup
+    - positive
+    - edc
+
+http:
+  method: DELETE
+  url: "{{provider_mgmt}}/contractdefinitions/{{usage_contract_id}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("deleted (204)", function () { expect(res.getStatus()).to.equal(204); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** withdraws the SingleLevelUsageAsPlanned contract definition.
