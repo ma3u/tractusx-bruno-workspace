@@ -1,0 +1,29 @@
+info:
+  name: 18-Try to delete the PartTypeInformation asset
+  type: http
+  seq: 18
+  tags:
+    - journey
+    - cleanup
+    - positive
+    - edc
+
+http:
+  method: DELETE
+  url: "{{provider_mgmt}}/assets/{{pti_asset_id}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("kept (409): an agreement references it", function () { expect(res.getStatus()).to.equal(409); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** the PartTypeInformation asset is referenced by an agreement, so Bob's connector keeps it (409).

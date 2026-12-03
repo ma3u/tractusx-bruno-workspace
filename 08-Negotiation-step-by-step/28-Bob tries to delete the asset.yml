@@ -1,0 +1,28 @@
+info:
+  name: 28-Bob tries to delete the asset
+  type: http
+  seq: 28
+  tags:
+    - standalone
+    - positive
+    - edc
+
+http:
+  method: DELETE
+  url: "{{provider_mgmt}}/assets/{{neg_asset_id}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("kept (409): the agreement references it", function () { expect(res.getStatus()).to.equal(409); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** the asset is referenced by the agreement of 08/09, so Bob's connector keeps it (409).

@@ -1,0 +1,44 @@
+info:
+  name: 09-Publish the PartTypeInformation offer
+  type: http
+  seq: 9
+  tags:
+    - journey
+    - cx-0126
+    - positive
+    - edc
+
+http:
+  method: POST
+  url: "{{provider_mgmt}}/contractdefinitions"
+  auth: inherit
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [ "https://w3id.org/edc/connector/management/v2" ],
+        "@type": "ContractDefinition",
+        "@id": "{{pti_contract_id}}",
+        "accessPolicyId": "{{access_policy_id}}",
+        "contractPolicyId": "{{pti_policy_id}}",
+        "assetsSelector": [
+          { "@type": "Criterion", "operandLeft": "https://w3id.org/edc/v0.0.1/ns/id", "operator": "=", "operandRight": "{{pti_asset_id}}" }
+        ]
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("created (200)", function () { expect(res.getStatus()).to.equal(200); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his connector (`POST /v4/contractdefinitions`).
+
+  **What:** asset + access policy + usage policy = the **PartTypeInformation offer** in Bob's catalog.

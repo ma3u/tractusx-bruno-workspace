@@ -1,0 +1,29 @@
+info:
+  name: 11-Delete the SerialPart contract definition of the screw
+  type: http
+  seq: 11
+  tags:
+    - journey
+    - cleanup
+    - positive
+    - edc
+
+http:
+  method: DELETE
+  url: "{{provider_mgmt}}/contractdefinitions/{{screw_serial_contract_id}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("deleted (204)", function () { expect(res.getStatus()).to.equal(204); });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **What:** withdraws the SerialPart contract definition of the screw.
