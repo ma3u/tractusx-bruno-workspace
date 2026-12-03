@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Start and stop the local dataspace stacks one by one (OrbStack).
 #
-#   tools/stacks.sh status              what runs, with memory and the OrbStack limit
+#   tools/stacks.sh status [<stack>]    what runs, with memory and the OrbStack limit (all stacks, or one)
 #   tools/stacks.sh stop  <stack>       stop one stack
 #   tools/stacks.sh start <stack>       start it again (checks host ports and memory first; FORCE=1 skips the memory check)
 #
@@ -266,12 +266,23 @@ start_simpl() {
   kubectl --context kind-simpl get nodes 2>/dev/null || true
 }
 
+STACKS="edc012|edc10|mvhd|simpl"
+usage() { echo "usage: $0 status [$STACKS] | start <$STACKS> | stop <$STACKS> | help" >&2; }
+
 case "${1:-status}" in
-  status) status ;;
+  status)
+    case "${2:-}" in
+      "") status ;;
+      edc012|edc10|mvhd|simpl)          # one stack: its row and OrbStack's memory
+        status | awk -v s="$2" 'NR == 1 || $1 == s || /^OrbStack:/' ;;
+      *) echo "unknown stack: $2" >&2; usage; exit 2 ;;
+    esac ;;
   start|stop)
     case "${2:-}" in
       edc012|edc10|mvhd|simpl) "$1_$2" ;;
-      *) echo "usage: $0 $1 edc012|edc10|mvhd|simpl" >&2; exit 2 ;;
+      "") echo "$1 which stack?" >&2; usage; exit 2 ;;
+      *) echo "unknown stack: $2" >&2; usage; exit 2 ;;
     esac ;;
-  *) sed -n '2,28p' "$0"; exit 2 ;;
+  help|-h|--help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) echo "unknown command: $1" >&2; usage; exit 2 ;;
 esac

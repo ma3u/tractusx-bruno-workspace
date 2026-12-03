@@ -64,6 +64,7 @@ stacks get in each other's way. `tools/stacks.sh` does both:
 
 ```bash
 tools/stacks.sh status               # each stack, its memory, and OrbStack's limit
+tools/stacks.sh status edc10         # one stack only
 tools/stacks.sh stop edc10
 tools/stacks.sh start mvhd
 ```
