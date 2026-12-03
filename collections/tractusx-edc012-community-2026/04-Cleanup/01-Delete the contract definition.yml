@@ -1,0 +1,27 @@
+info:
+  name: 01-Delete the contract definition
+  type: http
+  seq: 1
+
+http:
+  method: DELETE
+  url: "{{provider_mgmt}}/contractdefinitions/{{contract_definition_id}}"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: test("deleted (204)", function () { expect(res.getStatus()).to.equal(204); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → Management API (`DELETE /v3/contractdefinitions/{id}`).
+
+  **What:** withdraws the offer. New partners can't find it anymore. Existing agreements stay valid.

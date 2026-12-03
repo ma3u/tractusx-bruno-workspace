@@ -1,0 +1,16 @@
+info:
+  name: 03-Refusals
+  type: folder
+  seq: 4
+
+request: {}
+
+docs:
+  content: |-
+    # 03 · Refusals: what must NOT work
+
+    A data exchange is only trustworthy if the wrong things are refused. These checks fail if the connector is too open:
+
+    - **01** an asset that was never published must not appear in the catalog;
+    - **02** the data plane must refuse a call without a token (**401**). With an empty or invalid token it answers **403**.
+  type: text/markdown

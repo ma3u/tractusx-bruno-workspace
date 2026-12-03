@@ -1,0 +1,63 @@
+info:
+  name: 04-Create the usage policy
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{provider_mgmt}}/policydefinitions"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+  body:
+    type: json
+    data: |-
+      {
+        "@context": [
+          "https://w3id.org/dspace/2025/1/odrl-profile.jsonld",
+          "https://w3id.org/catenax/2025/9/policy/context.jsonld",
+          { "@vocab": "https://w3id.org/edc/v0.0.1/ns/" }
+        ],
+        "@type": "PolicyDefinition",
+        "@id": "{{usage_policy_id}}",
+        "policy": {
+          "@type": "Set",
+          "permission": [
+            {
+              "action": "use",
+              "constraint": {
+                "and": [
+                  { "leftOperand": "Membership", "operator": "eq", "rightOperand": "active" },
+                  { "leftOperand": "FrameworkAgreement", "operator": "eq", "rightOperand": "DataExchangeGovernance:1.0" },
+                  { "leftOperand": "UsagePurpose", "operator": "isAnyOf", "rightOperand": ["cx.core.industrycore:1"] }
+                ]
+              }
+            }
+          ],
+          "prohibition": [],
+          "obligation": []
+        }
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("created (200)", function () { expect(res.getStatus()).to.equal(200); });
+        test("id matches usage_policy_id", function () { expect(res.getBody()["@id"]).to.equal(bru.getVar("usage_policy_id")); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → Management API (`POST /v3/policydefinitions`).
+
+  **What:** the **usage (contract) policy** is what Alice must accept in the contract:
+  - `Membership = active`
+  - `FrameworkAgreement = DataExchangeGovernance:1.0`
+  - `UsagePurpose isAnyOf [cx.core.industrycore:1]` (Industry Core use case)
+
+  This policy appears in the catalog offer (02-Consume/01), and Alice must send it back unchanged when negotiating.

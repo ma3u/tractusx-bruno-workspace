@@ -1,0 +1,53 @@
+info:
+  name: 02-Create the asset
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{provider_mgmt}}/assets"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+  body:
+    type: json
+    data: |-
+      {
+        "@context": { "@vocab": "https://w3id.org/edc/v0.0.1/ns/" },
+        "@id": "{{asset_id}}",
+        "properties": {
+          "description": "Local data exchange test asset (SingleLevelUsageAsBuilt-like)",
+          "http://purl.org/dc/terms/type": { "@id": "https://w3id.org/catenax/taxonomy#Submodel" }
+        },
+        "dataAddress": {
+          "@type": "DataAddress",
+          "type": "HttpData",
+          "baseUrl": "{{data_server}}",
+          "proxyPath": "true",
+          "proxyMethod": "false",
+          "proxyQueryParams": "false",
+          "proxyBody": "false"
+        }
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("created (200)", function () { expect(res.getStatus()).to.equal(200); });
+        test("id matches asset_id", function () { expect(res.getBody()["@id"]).to.equal(bru.getVar("asset_id")); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → his connector's Management API (`POST /v3/assets`).
+
+  **What:** registers an **asset**, a *pointer* to the data. `dataAddress.baseUrl` is Bob's backend, and `proxyPath: true` lets the
+  consumer append a path (here the `data_id`) when it fetches.
+
+  **Look at:** the response `@id` is the asset id. The `dataAddress` is **never** shown to partners. They only see the asset id
+  and properties in the catalog.

@@ -1,0 +1,31 @@
+info:
+  name: 04-Delete the asset
+  type: http
+  seq: 4
+
+http:
+  method: DELETE
+  url: "{{provider_mgmt}}/assets/{{asset_id}}"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        // An asset that is part of a contract agreement may be protected from deletion (409).
+        test("deleted (204) or kept for its agreement (409)", function () { expect([204, 409]).to.include(res.getStatus()); });
+        test("status " + res.getStatus(), function () {});
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Bob → Management API (`DELETE /v3/assets/{id}`).
+
+  **Expect:** **409 Conflict** after a successful exchange. EDC refuses to delete an asset that a **contract agreement** references,
+  because agreements are evidence. Without an agreement (e.g. a failed run) it answers 204.

@@ -1,0 +1,57 @@
+info:
+  name: 01-Create the submodel data
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{data_server}}/{{data_id}}"
+  body:
+    type: json
+    data: |-
+      {
+        "catenaXId": "{{data_id}}",
+        "parentParts": [
+          {
+            "parentCatenaXId": "urn:uuid:0733946c-59c6-41ae-9570-cb43a6e4c79e",
+            "quantity": { "quantityNumber": 2.5, "measurementUnit": "unit:litre" },
+            "validityPeriod": { "validFrom": "2026-01-01T00:00:00.000+01:00", "validTo": "2027-12-31T23:59:59.000+01:00" },
+            "createdOn": "2026-12-01T09:00:00.000Z",
+            "lastModifiedOn": "2026-12-01T09:00:00.000Z"
+          }
+        ]
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // Fresh ids for every run, so the collection can be run again and again.
+        const run = Date.now().toString(36);
+        const hex = function (n) { let s = ""; while (s.length < n) s += Math.floor(Math.random() * 16).toString(16); return s; };
+        const uuid = hex(8) + "-" + hex(4) + "-4" + hex(3) + "-a" + hex(3) + "-" + hex(12);
+        bru.setVar("run_id", run);
+        bru.setVar("data_id", "urn:uuid:" + uuid);
+        bru.setVar("asset_id", "local-asset-" + run);
+        bru.setVar("access_policy_id", "local-access-" + run);
+        bru.setVar("usage_policy_id", "local-usage-" + run);
+        bru.setVar("contract_definition_id", "local-contract-" + run);
+        // forget everything from an earlier run
+        ["offer_id", "negotiation_id", "transfer_process_id", "agreement_id", "dataplane_endpoint", "edr_token"].forEach(function (v) { bru.setVar(v, ""); });
+    - type: tests
+      code: test("data stored (2xx)", function () { expect(res.getStatus()).to.be.within(200, 299); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** you → Bob's **backend** (`dataprovider-submodelserver.tx.test`, a simple data store). The connector isn't involved yet.
+
+  **What:** stores a small *SingleLevelUsageAsBuilt*-like submodel under a fresh `data_id` (`urn:uuid:…`).
+  This is the business data Alice will get at the end.
+
+  **Script:** the pre-request script creates fresh ids for the whole run (`run_id`, `asset_id`, policy ids, …) and clears the
+  values of an earlier run.

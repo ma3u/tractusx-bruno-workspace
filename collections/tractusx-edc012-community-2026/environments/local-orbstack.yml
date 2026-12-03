@@ -1,0 +1,31 @@
+variables:
+  - name: provider_mgmt
+    value: http://provider.intranet/connector/management/v3
+  - name: provider_dsp
+    value: http://provider.local/connector/api/v1/dsp/2025-1
+  - name: provider_did
+    value: did:web:provider.local:identityhub:BPNL000000000001
+  - name: provider_bpn
+    value: BPNL000000000001
+  - name: consumer_mgmt
+    value: http://consumer.intranet/connector/management/v3
+  - name: consumer_did
+    value: did:web:consumer.local:identityhub:BPNL000000000002
+  - name: consumer_bpn
+    value: BPNL000000000002
+  - name: connector_api_key
+    value: password
+  - name: provider_identity_api
+    value: http://provider.intranet/identityhub/api/identity/v1alpha
+  - name: consumer_identity_api
+    value: http://consumer.intranet/identityhub/api/identity/v1alpha
+  - name: provider_context
+    value: ZGlkOndlYjpwcm92aWRlci5sb2NhbDppZGVudGl0eWh1YjpCUE5MMDAwMDAwMDAwMDAx
+  - name: consumer_context
+    value: ZGlkOndlYjpjb25zdW1lci5sb2NhbDppZGVudGl0eWh1YjpCUE5MMDAwMDAwMDAwMDAy
+  - name: provider_wallet_key
+    value: ZGlkOndlYjpwcm92aWRlci5sb2NhbDppZGVudGl0eWh1YjpCUE5MMDAwMDAwMDAwMDAx.randomChars
+  - name: consumer_wallet_key
+    value: ZGlkOndlYjpjb25zdW1lci5sb2NhbDppZGVudGl0eWh1YjpCUE5MMDAwMDAwMDAwMDAy.randomChars
+  - name: data_server
+    value: http://dataprovider-submodelserver.tx.test

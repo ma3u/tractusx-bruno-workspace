@@ -1,0 +1,44 @@
+opencollection: 1.0.0
+info:
+  name: "Tractus-X Community Days 2026"
+  type: workspace
+
+collections:
+  - name: "Tractus-X EDC 1.0 Onboarding and Identity"
+    path: "collections/tractusx-edc10-onboarding"
+  - name: "Tractus-X EDC 1.0 data exchange (local stack)"
+    path: "collections/tractusx-edc10-data-exchange"
+  - name: "Tractus-X EDC 1.0 Industry Core (XL)"
+    path: "collections/tractusx-edc10-industry-core"
+  - name: "Eclipse Tractus-X EDC 0.12 Community 2026 (XS)"
+    path: "collections/tractusx-edc012-community-2026"
+
+specs:
+  - name: "EDC Management API v4 (4.4.0)"
+    path: "specs/eclipse-edc/edc-management-api-4.4.0.yaml"
+  - name: "IdentityHub: Identity API (admin)"
+    path: "specs/eclipse-edc/identityhub-identity-api-1.0.0.yaml"
+  - name: "IdentityHub: Credentials API (DCP)"
+    path: "specs/eclipse-edc/identityhub-credentials-api-1.0.0.yaml"
+  - name: "IdentityHub: Presentation API (DCP)"
+    path: "specs/eclipse-edc/identityhub-presentation-api-1.0.0.yaml"
+  - name: "IdentityHub: Secure Token Service (STS) API"
+    path: "specs/eclipse-edc/edc-sts-api-1.0.0.yaml"
+  - name: "IssuerService: Issuer Admin API"
+    path: "specs/eclipse-edc/issuerservice-issuer-admin-api-1.0.0.yaml"
+  - name: "IssuerService: Issuer API (DCP)"
+    path: "specs/eclipse-edc/issuerservice-issuer-api-1.0.0.yaml"
+  - name: "BDRS: Management API (BPN to DID)"
+    path: "specs/tractusx/bdrs-management-api.yaml"
+  - name: "BDRS: Directory API (BPN to DID)"
+    path: "specs/tractusx/bdrs-directory-api.yaml"
+  - name: "DTR: AAS Registry API (SSP-001)"
+    path: "specs/tractusx/dtr-aas-registry-api-0.13.yaml"
+  - name: "AAS Submodel Service (SSP-003)"
+    path: "specs/idta/aas-submodel-service-ssp-003-3.0.1.yaml"
+  - name: "Industry Core: Unique ID Push Notification"
+    path: "specs/catena-x/industry-core-unique-id-push-2.1.0.yaml"
+  - name: "Industry Core Hub: Backend API"
+    path: "specs/tractusx/ichub-backend-api.yaml"
+
+docs: ''

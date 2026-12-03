@@ -1,0 +1,44 @@
+info:
+  name: 05-Fetch the data
+  type: http
+  seq: 5
+
+http:
+  method: GET
+  url: "{{dataplane_endpoint}}/{{data_id}}"
+  headers:
+    - name: Authorization
+      value: "{{edr_token}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("dataplane_endpoint")) {
+          throw new Error("No data address yet: send 02-Consume/04-Get the data address and token first.");
+        }
+    - type: tests
+      code: |-
+        const b = res.getBody();
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("it is the submodel the provider stored", function () { expect(b.catenaXId).to.equal(bru.getVar("data_id")); });
+        test("parent part quantity is 2.5 litre", function () {
+          expect(b.parentParts[0].quantity.quantityNumber).to.equal(2.5);
+          expect(b.parentParts[0].quantity.measurementUnit).to.equal("unit:litre");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Alice → **directly to Bob's data plane** with the token. Her own connector isn't involved anymore.
+
+  **What:** `GET {endpoint}/{data_id}`. Bob's data plane checks the token, then forwards the call to Bob's backend
+  (the asset's `dataAddress`, with `proxyPath` adding the `data_id`) and streams the answer back.
+
+  **Look at:** the response is **the submodel Bob stored in 01-Provide/01**: same `catenaXId`, 2.5 litre. That's the data exchange.
+
+  Note: `*.local` names take about 5 s to resolve on macOS (Bonjour is tried first), so this request is slow. That's expected.

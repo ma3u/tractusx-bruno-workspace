@@ -1,0 +1,51 @@
+info:
+  name: 04-Get the data address and token
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{consumer_mgmt}}/edrs/{{transfer_process_id}}/dataaddress?auto_refresh=true"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+  params:
+    - name: auto_refresh
+      value: "true"
+      type: query
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getVar("transfer_process_id")) {
+          throw new Error("No EDR yet: send 02-Consume/03-Wait for the EDR first (it must report 'EDR ready').");
+        }
+    - type: tests
+      code: |-
+        const b = res.getBody() || {};
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("endpoint is the provider data plane", function () { expect(b.endpoint).to.contain("provider.local/dataplane"); });
+        test("token present", function () { expect(b.authorization).to.be.a("string").and.not.empty; });
+        if (res.getStatus() === 200 && b.endpoint && b.authorization) {
+          bru.setVar("dataplane_endpoint", b.endpoint);
+          bru.setVar("edr_token", b.authorization);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Alice → her connector (`GET /v3/edrs/{transferProcessId}/dataaddress?auto_refresh=true`).
+
+  **What:** reads the EDR: where to fetch the data, and with which token.
+
+  **Look at:**
+  - `endpoint`: Bob's **data plane** (`http://provider.local/dataplane/api/public`). Not the control plane, not the backend.
+  - `authorization`: the access token (JWT, `expiresIn` 300 s, refreshed automatically with `auto_refresh=true`).
+  - `refreshEndpoint` / `refreshToken`: how the token is renewed.
+
+  The test saves `dataplane_endpoint` and `edr_token` for the next step.

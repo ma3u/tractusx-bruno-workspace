@@ -1,0 +1,190 @@
+openapi: 3.0.1
+info:
+  title: "BDRS: Management API (BPN to DID)"
+  version: "main"
+  license:
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+paths:
+  /bpn-directory:
+    get:
+      description: Gets a binary gzipped stream with BPN/DID mapping entries.
+      operationId: getData
+      responses:
+        "200":
+          description: The GZipped binary stream contains BPN-to-DID mapping entries.
+        "400":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+          description: Request body was malformed
+        "401":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+          description: User is not authenticated
+        "403":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+          description: User is not authorized to obtain BPN/DID mapping data
+      tags:
+      - BDRS Server Management API
+    post:
+      description: "Creates a new BpnMapping entry, or updates an existing one."
+      operationId: save
+      requestBody:
+        content:
+          '*/*':
+            schema:
+              $ref: "#/components/schemas/BpnMapping"
+      responses:
+        "204":
+          description: BPN/DID mapping entry successfully created (updated).
+        "400":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+          description: Request body was malformed
+        "401":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+          description: User is not authenticated
+        "403":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+          description: User is not authorized to create BPN/DID mapping data
+      tags:
+      - BDRS Server Management API
+    put:
+      description: Updates a BpnMapping entry
+      operationId: update
+      requestBody:
+        content:
+          '*/*':
+            schema:
+              $ref: "#/components/schemas/BpnMapping"
+      responses:
+        "204":
+          description: BPN/DID mapping entry successfully created
+        "400":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+          description: Request body was malformed
+        "401":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+          description: User is not authenticated
+        "403":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+          description: User is not authorized to update BPN/DID mapping data
+        "404":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+          description: No mapping for that BPN was registered
+      tags:
+      - BDRS Server Management API
+  /bpn-directory/{bpn}:
+    delete:
+      description: Removes a BpnMapping entry for the given BPN
+      operationId: delete
+      parameters:
+      - in: path
+        name: bpn
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: BpnMapping entry was deleted successfully
+        "400":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+          description: Request body was malformed
+        "401":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+          description: User is not authenticated
+        "403":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+          description: User is not authorized to delete BPN/DID mapping data
+        "404":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+          description: No mapping for that BPN was registered
+      tags:
+      - BDRS Server Management API
+components:
+  schemas:
+    ApiErrorDetail:
+      type: object
+      properties:
+        invalidValue:
+          type: object
+        message:
+          type: string
+        path:
+          type: string
+        type:
+          type: string
+    BpnMapping:
+      type: object
+      properties:
+        bpn:
+          type: string
+        did:
+          type: string

@@ -1,0 +1,23 @@
+info:
+  name: 00-Preflight
+  type: folder
+  seq: 1
+
+request: {}
+
+docs:
+  content: |-
+    # 00 · Preflight: do both companies have their credentials?
+
+    Before any data moves, each company needs **verifiable credentials** in its own wallet (IdentityHub).
+    The connectors present them to each other in every catalog request and negotiation (DCP, *Decentralized Claims Protocol*).
+
+    | Credential | Proves |
+    |---|---|
+    | MembershipCredential | the company is an active Catena-X member |
+    | BpnCredential | its Business Partner Number (BPNL…) |
+    | DataExchangeGovernanceCredential | it signed the framework agreement *DataExchangeGovernance:1.0* |
+    | UsagePurposeCredential | it may use data for the declared purposes |
+
+    If one is missing, later steps fail with "policy not fulfilled". Fix it with the umbrella's `Issuance` collection.
+  type: text/markdown

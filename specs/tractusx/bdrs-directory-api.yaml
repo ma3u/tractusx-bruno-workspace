@@ -1,0 +1,54 @@
+openapi: 3.0.1
+info:
+  title: "BDRS: Directory API (BPN to DID)"
+  version: "main"
+  license:
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+paths:
+  /bpn-directory:
+    get:
+      description: Gets a binary gzipped stream with BPN/DID mapping entries.
+      operationId: getData
+      responses:
+        "200":
+          description: The GZipped binary stream contains BPN-to-DID mapping entries.
+        "400":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+          description: Request body was malformed
+        "401":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+          description: User is not authenticated
+        "403":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiErrorDetail"
+          description: User is not authorized to obtain BPN/DID mapping data
+      tags:
+      - BDRS Server Directory API
+components:
+  schemas:
+    ApiErrorDetail:
+      type: object
+      properties:
+        invalidValue:
+          type: object
+        message:
+          type: string
+        path:
+          type: string
+        type:
+          type: string

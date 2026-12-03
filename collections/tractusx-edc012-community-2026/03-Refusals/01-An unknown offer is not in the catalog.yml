@@ -1,0 +1,46 @@
+info:
+  name: 01-An unknown offer is not in the catalog
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{consumer_mgmt}}/catalog/request"
+  headers:
+    - name: X-Api-Key
+      value: "{{connector_api_key}}"
+  body:
+    type: json
+    data: |-
+      {
+        "@context": { "@vocab": "https://w3id.org/edc/v0.0.1/ns/" },
+        "@type": "CatalogRequest",
+        "counterPartyAddress": "{{provider_dsp}}",
+        "counterPartyId": "{{provider_did}}",
+        "protocol": "dataspace-protocol-http:2025-1",
+        "querySpec": {
+          "filterExpression": [
+            { "operandLeft": "https://w3id.org/edc/v0.0.1/ns/id", "operator": "=", "operandRight": "never-published-{{run_id}}" }
+          ]
+        }
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("status 200", function () { expect(res.getStatus()).to.equal(200); });
+        test("no dataset", function () { expect([].concat(res.getBody().dataset || []).length).to.equal(0); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  **Who:** Alice → her connector → Bob's catalog over DSP.
+
+  **What:** asks for an asset id that was never published (`never-published-<run>`).
+
+  **Expect:** `200` with **no dataset**. The catalog shows only offers that exist *and* that Alice may see.
