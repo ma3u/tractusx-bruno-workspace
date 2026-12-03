@@ -112,7 +112,7 @@ plain language. The guide [`edc-1.0-stack/docs/ichub-mcp-claude-code.md`](edc-1.
 connects Claude Code, with screenshots. Without an AI client, `edc-1.0-stack/ichub-mcp.sh` lists the tools and calls one:
 
 ```bash
-cd edc-1.0-stack && ./ichub-mcp.sh tools                     # the local ICHub: 18 tools, 9 read-only
+cd edc-1.0-stack && ./ichub-mcp.sh tools                     # the local ICHub: 19 tools, 10 read-only
 ./ichub-mcp.sh call list_known_partners                      # [{"bpnl": "BPNL000000000002", "name": "Alice"}]
 claude mcp add --transport http --scope project ichub-local http://127.0.0.1:19800/addons/mcp-addon/mcp
 ```
@@ -121,7 +121,7 @@ Tested on 3 December 2026 against two ICHubs, read-only tools only:
 
 | ICHub | Tools | What worked | What did not |
 |---|---|---|---|
-| local, EDC 1.0 stack (Bob) | 18 (9 read-only), `/addons/mcp-addon/mcp`, no auth | partners (Alice), catalog parts (Sensor housing 09689); Claude Code called it from a session | — |
+| local, EDC 1.0 stack (Bob) | 19 (10 read-only), `/addons/mcp-addon/mcp`, no auth | partners (Alice), catalog parts (Sensor housing 09689); Claude Code called it from a session | — |
 | Community Days sandbox, Caesar (`BPNL000000000065`), API key | 20 (11 read-only), `/addons/mcp-kit/mcp` | 6 partners, the same Copilot showed at the demo; 2 catalog parts; registry offers of Kleo and HARTING; Kleo's twin with 4 submodels, read over the dataspace | Artemis' connector: 502. Train Operator, Siemens Mobility: ICHub fails (`find_connector_by_bpn` on `None`). Kleo's PartTypeInformation: `governance_not_found`, Caesar has no usage policy for that aspect |
 
 The details, and how to connect the sandbox with `--scope local` so its key stays out of the repository, are in
@@ -131,6 +131,8 @@ Both EDC versions work, one ICHub each: the sandbox ICHub talks to its EDC 0.12 
 local one to EDC 1.0 (`neptune`), and the AI client asks both. Why one ICHub should not serve several versions or
 dataspaces, with a UML diagram: section 7 of the guide
 ([diagram](edc-1.0-stack/docs/uml/ichub-mcp-edc-versions.png)).
+With several ICHubs connected, the read-only tool `get_connector_info` (local backend only) tells the AI client which
+company and which EDC version each one stands for.
 
 ## Where the collections come from
 
