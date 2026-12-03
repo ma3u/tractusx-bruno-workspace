@@ -12,6 +12,7 @@ and stops the local stacks one by one (EDC 0.12, EDC 1.0, MVHD, simpl).
 | `collections/tractusx-edc012-community-2026` | **EDC 0.12.3** on the Tractus-X umbrella 26.06.01 (Kubernetes): the same data exchange, the way it runs today. 18 requests, 43 tests |
 | `edc-1.0-stack/` | the local EDC 1.0 stack (docker compose): three connectors, IdentityHub, IssuerService, BDRS, DTR, ICHub; `ichub-mcp.sh` and a [guide](edc-1.0-stack/docs/ichub-mcp-claude-code.md) to ask ICHub from an AI client (MCP) |
 | `specs/` | 13 OpenAPI specs, shown in Bruno's **API Specs** panel; sources and licenses in [`specs/NOTICE.md`](specs/NOTICE.md) |
+| `docs/` | [the two stacks in OrbStack](docs/orbstack-stacks.md), with a UML diagram |
 | `GLOSSARY.md` | EDR, DSP, DCP, DID, BPN, BDRS, DTR, AAS, VC/VP, STS, ODRL, … ([read it](GLOSSARY.md)); every collection's *Overview* has the same table |
 | `tools/` | `stacks.sh` (start, stop, status of edc012, edc10, mvhd, simpl), `orbstack-umbrella.sh` (install the umbrella), `sync-glossary.py`, `openapi-31-to-30.py` |
 
@@ -49,6 +50,9 @@ each step):
 git clone https://github.com/eclipse-tractusx/tractus-x-umbrella.git ../tractus-x-umbrella
 tools/orbstack-umbrella.sh preflight      # then: ingress, coredns, hosts, install
 ```
+
+Both stacks in OrbStack, with a diagram (which group in OrbStack is which, versions, hostnames and ports):
+[`docs/orbstack-stacks.md`](docs/orbstack-stacks.md).
 
 ### Stop and start the stacks one by one
 

@@ -1,0 +1,73 @@
+@startuml orbstack-stacks
+' The two Tractus-X stacks in OrbStack: EDC 0.12 (Kubernetes, umbrella) and EDC 1.0 (docker compose).
+' Render: plantuml -tpng docs/uml/orbstack-stacks.puml
+title Two Tractus-X stacks in OrbStack: EDC 0.12 (umbrella, Kubernetes) and EDC 1.0 (docker compose)
+
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam packageStyle rectangle
+
+node "Your Mac" {
+  component "Bruno\n(collections)" as bruno
+  component "tools/stacks.sh\nstatus | start | stop" as stacks
+  component "AI client\n(MCP)" as ai
+
+  node "OrbStack (one Linux VM)" {
+
+    frame "Kubernetes: OrbStack > Pods" as k8s {
+      package "namespace ingress-nginx" {
+        component "ingress-nginx\nlocalhost:80, :443" as ingress
+      }
+      package "namespace umbrella: Helm release umbrella, chart 26.06.01 = EDC 0.12" as umb {
+        component "provider connector\ncontrol plane + data plane\nEDC 0.12.3\nprovider.local / .intranet" as uprov
+        component "consumer connector\ncontrol plane + data plane\nEDC 0.12.3\nconsumer.local / .intranet" as ucons
+        component "provider + consumer\nIdentityHub 0.3.2" as uih
+        component "IssuerService 0.3.2\nissuerservice.local" as uiss
+        component "BDRS 0.6.0 (in memory)\nbdrs-server.tx.test" as ubdrs
+        component "Digital Twin Registry 0.12.0\ndataprovider-dtr.tx.test" as udtr
+        component "simple data backend\ndataprovider-submodelserver.tx.test" as uback
+        database "Postgres x4, Vault x3\n(dev mode, no volumes)\nkept running by stop" as ustate
+        component "tck-echo, tck-* pods\n(test tools)" as utck
+      }
+    }
+
+    frame "Docker: OrbStack > Containers" as dock {
+      package "compose project tractus-x-edc-1-0 = EDC 1.0" as e10 {
+        component "provider (Bob) :19181\nconsumer (Alice) :29181\npartner (Charlie) :39181\nEDC 1.0.0-RC8, Management API v4" as eedc
+        component "siglet x3\n(data planes)" as esig
+        component "IdentityHub :17081-17084\nIssuerService :10012-10016\nBDRS :18581" as eid
+        component "DTR :14243\nsubmodel server :19080\ntx-data-proxy :19190" as edtr
+        component "ICHub backend :19800\nICHub frontend :19300\ndiscovery-mock, provider-gw" as ehub
+        database "postgres, vault :18200\n(in memory)" as estate
+      }
+    }
+  }
+}
+
+bruno --> ingress : EDC 0.12 collection\n(env local-orbstack)
+ingress --> uprov
+ingress --> ucons
+ingress --> ubdrs
+ingress --> udtr
+uprov <--> ucons : DSP (DCP)
+uprov ..> uih
+ucons ..> uih
+uih ..> uiss
+uprov ..> ubdrs
+uprov --> uback
+uprov ..> ustate
+ucons ..> ustate
+
+bruno --> eedc : EDC 1.0 collections\n(env edc10-local)
+ai --> ehub : MCP\n127.0.0.1:19800
+ehub --> eedc : Management API v4
+eedc --> esig
+eedc ..> eid
+eedc --> edtr
+eedc ..> estate
+
+stacks ..> umb : stop/start edc012:\nscale stateless deployments\nand ingress-nginx
+stacks ..> e10 : stop/start edc10:\nstack.sh down / stack.sh up, ichub.sh up
+
+@enduml
