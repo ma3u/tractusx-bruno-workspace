@@ -133,7 +133,7 @@ connects Claude Code, with screenshots. Without an AI client, `edc-1.0-stack/ich
 
 ```bash
 cd edc-1.0-stack && ./ichub-mcp.sh tools                     # the local ICHub: 19 tools, 10 read-only
-./ichub-mcp.sh call list_known_partners                      # [{"bpnl": "BPNL000000000002", "name": "Alice"}]
+./ichub-mcp.sh call list_known_partners                      # Alice (BPNL...02) and Bob himself, "Bob (self)"
 claude mcp add --transport http --scope project ichub-local http://127.0.0.1:19800/addons/mcp-addon/mcp
 ```
 
