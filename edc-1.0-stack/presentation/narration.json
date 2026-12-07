@@ -1,0 +1,860 @@
+{
+ "language": "en",
+ "slides": [
+  {
+   "id": "cover",
+   "audio": "audio/cover.mp3",
+   "duration": 60.094,
+   "spoken": "4427358d689ba474",
+   "cues": [
+    {
+     "start": 0.0,
+     "end": 3.773,
+     "text": "Hello Tractus-X community! I'm Matthias."
+    },
+    {
+     "start": 3.773,
+     "end": 12.074,
+     "text": "I ported Tractus-X EDC and the Industry Core to EDC 1.0, and this is what I found."
+    },
+    {
+     "start": 12.074,
+     "end": 27.678,
+     "text": "Upstream EDC 1.0 removes the data-plane framework, the EDR store and Management API v3: 153 of the 363 types Tractus-X EDC uses are gone."
+    },
+    {
+     "start": 27.678,
+     "end": 35.55,
+     "text": "Still, the port runs: every suite is green, 512 tests in CI on every push."
+    },
+    {
+     "start": 35.55,
+     "end": 47.613,
+     "text": "And the port found six problems, from BDRS rejecting VCDM 2 presentations to a data plane that never sets the Edc-Bpn header."
+    },
+    {
+     "start": 47.613,
+     "end": 52.884,
+     "text": "So this talk is about what breaks, what I found, and how I would like to contribute it."
+    },
+    {
+     "start": 52.884,
+     "end": 60.094,
+     "text": "The whole talk is online, at the address on the slide: press N for my voice, and C for captions."
+    }
+   ]
+  },
+  {
+   "id": "upstream",
+   "audio": "audio/upstream.mp3",
+   "duration": 42.353,
+   "spoken": "1cbab6e0da2794de",
+   "cues": [
+    {
+     "start": 0.0,
+     "end": 7.512,
+     "text": "First, where upstream stands. 1.0 is a release candidate, and it is a different product."
+    },
+    {
+     "start": 7.512,
+     "end": 17.763,
+     "text": "Release candidate 8 came out on 19 November. There is no final date yet, and 0.18 gets a backport only now and then.",
+     "frag": 1
+    },
+    {
+     "start": 17.763,
+     "end": 27.562,
+     "text": "The shape changed: one control plane now hosts many participant contexts, and EDC publishes Maven artifacts, not images.",
+     "frag": 2
+    },
+    {
+     "start": 27.562,
+     "end": 33.889,
+     "text": "EDC no longer ships a data plane. It talks Data Plane Signaling to one: siglet, or your own.",
+     "frag": 3
+    },
+    {
+     "start": 33.889,
+     "end": 42.353,
+     "text": "And every protocol has its TCK. Our control plane passes all 65 tests of the DSP TCK.",
+     "frag": 4
+    }
+   ]
+  },
+  {
+   "id": "data-model",
+   "audio": "audio/data-model.mp3",
+   "duration": 41.61,
+   "spoken": "6801da46d204d26a",
+   "cues": [
+    {
+     "start": 0.0,
+     "end": 5.631,
+     "text": "The data model changed first: a participant is now a context, not a connector."
+    },
+    {
+     "start": 5.631,
+     "end": 12.04,
+     "text": "One control plane hosts many participants, and every management call is scoped to a context.",
+     "frag": 1
+    },
+    {
+     "start": 12.04,
+     "end": 22.279,
+     "text": "The state codes changed: active is 200, not 300. A SQL fix-up written for 0.x is now wrong, and it fails quietly.",
+     "frag": 2
+    },
+    {
+     "start": 22.279,
+     "end": 29.245,
+     "text": "Every context needs a dataspace profile, or a catalogue request answers 400.",
+     "frag": 3
+    },
+    {
+     "start": 29.245,
+     "end": 33.611,
+     "text": "Data planes are registered per context, on the consumer's side too.",
+     "frag": 4
+    },
+    {
+     "start": 33.611,
+     "end": 41.61,
+     "text": "And there is no upgrade path between release candidates: a fresh database per release, and the old one kept for rollback.",
+     "frag": 5
+    }
+   ]
+  },
+  {
+   "id": "policies",
+   "audio": "audio/policies.mp3",
+   "duration": 37.849,
+   "spoken": "b8ab9ff6c08451e2",
+   "cues": [
+    {
+     "start": 0.0,
+     "end": 4.586,
+     "text": "Policies and credentials are now validated, not trusted."
+    },
+    {
+     "start": 4.586,
+     "end": 13.491,
+     "text": "Unknown actions and operands are refused unless they are bound to a scope. Declare your vocabulary in an extension.",
+     "frag": 1
+    },
+    {
+     "start": 13.491,
+     "end": 19.516,
+     "text": "A negotiation must send the offer's whole policy, or the agreement is terminated.",
+     "frag": 2
+    },
+    {
+     "start": 19.516,
+     "end": 22.779,
+     "text": "Right operands must be plain values.",
+     "frag": 3
+    },
+    {
+     "start": 22.779,
+     "end": 27.307,
+     "text": "The issuer's profile decides the credential format.",
+     "frag": 4
+    },
+    {
+     "start": 27.307,
+     "end": 37.849,
+     "text": "And only JWT credentials are verified by default. Add the Linked Data module if a partner issues those.",
+     "frag": 5
+    }
+   ]
+  },
+  {
+   "id": "api",
+   "audio": "audio/api.mp3",
+   "duration": 43.097,
+   "spoken": "869fc188e4672f79",
+   "cues": [
+    {
+     "start": 0.0,
+     "end": 5.236,
+     "text": "Every API changes version, and roles become scopes."
+    },
+    {
+     "start": 5.236,
+     "end": 15.708,
+     "text": "On a multi-tenant runtime the Management API is v5 only, and old paths answer 404. We changed 315 references.",
+     "frag": 1
+    },
+    {
+     "start": 15.708,
+     "end": 19.296,
+     "text": "The identity APIs move to v1.",
+     "frag": 2
+    },
+    {
+     "start": 19.296,
+     "end": 29.42,
+     "text": "Authorization moves from a role claim to OAuth scopes. This is the riskiest part: a mistake locks clients out, or makes them all admins.",
+     "frag": 3
+    },
+    {
+     "start": 29.42,
+     "end": 38.453,
+     "text": "Old setting names are ignored, and then every DSP request is a bare 401. Diff the effective settings before you seed.",
+     "frag": 4
+    },
+    {
+     "start": 38.453,
+     "end": 43.097,
+     "text": "And run the DSP TCK against your control plane on every release.",
+     "frag": 5
+    }
+   ]
+  },
+  {
+   "id": "signalling",
+   "audio": "audio/signalling.mp3",
+   "duration": 62.09,
+   "spoken": "11815cd32af7f81a",
+   "cues": [
+    {
+     "start": 0.0,
+     "end": 6.56,
+     "text": "Here is an HTTP pull transfer on 1.0, step by step."
+    },
+    {
+     "start": 6.56,
+     "end": 12.098,
+     "text": "The consumer's control plane requests the transfer over DSP.",
+     "frag": 1
+    },
+    {
+     "start": 12.098,
+     "end": 19.087,
+     "text": "The provider's control plane tells siglet, its data plane, to start, and siglet issues a token.",
+     "frag": 2
+    },
+    {
+     "start": 19.087,
+     "end": 21.745,
+     "text": "The provider answers with the data address.",
+     "frag": 3
+    },
+    {
+     "start": 21.745,
+     "end": 26.912,
+     "text": "The consumer's control plane hands that address to its own data plane.",
+     "frag": 4
+    },
+    {
+     "start": 26.912,
+     "end": 38.65,
+     "text": "The consumer app asks its own siglet for the endpoint and the token, never the control plane's database. That is the change most integrations will feel.",
+     "frag": 5
+    },
+    {
+     "start": 38.65,
+     "end": 43.515,
+     "text": "Then it fetches the data with the bearer token, checked against siglet's keys.",
+     "frag": 6
+    },
+    {
+     "start": 43.515,
+     "end": 54.091,
+     "text": "Two traps: both sides need a registered data plane, and token renewal needs a signing-key mapping that nothing creates by default.",
+     "frag": 7
+    },
+    {
+     "start": 54.091,
+     "end": 62.09,
+     "text": "And the registration body changed in release candidate 6: write both forms while you can still roll back.",
+     "frag": 8
+    }
+   ]
+  },
+  {
+   "id": "learnings",
+   "audio": "audio/learnings.mp3",
+   "duration": 43.421,
+   "spoken": "9c0f8cec42385a50",
+   "cues": [
+    {
+     "start": 0.0,
+     "end": 2.577,
+     "text": "From this migration, eight learnings."
+    },
+    {
+     "start": 2.577,
+     "end": 10.344,
+     "text": "Old settings are the risk, not new ones: diff the effective configuration before you seed.",
+     "frag": 1
+    },
+    {
+     "start": 10.344,
+     "end": 17.972,
+     "text": "A refused DCP token is a bare 401, so diagnose by configuration, not by log.",
+     "frag": 2
+    },
+    {
+     "start": 17.972,
+     "end": 23.035,
+     "text": "Use fresh databases and fresh Vault aliases for every release.",
+     "frag": 4
+    },
+    {
+     "start": 23.035,
+     "end": 31.684,
+     "text": "A stalled issuance is a state number, and an old library in a shadow jar can break policy values at runtime.",
+     "frag": 6
+    },
+    {
+     "start": 31.684,
+     "end": 36.165,
+     "text": "Gate from empty volumes, with every suite, for every tenant.",
+     "frag": 7
+    },
+    {
+     "start": 36.165,
+     "end": 43.421,
+     "text": "The release notes do not find the breaks; the gate does. This migration had 29 findings.",
+     "frag": 8
+    }
+   ]
+  },
+  {
+   "id": "tractus-x",
+   "audio": "audio/tractus-x.mp3",
+   "duration": 51.549,
+   "spoken": "be26490b523a4872",
+   "cues": [
+    {
+     "start": 0.0,
+     "end": 12.852,
+     "text": "What does this mean for Tractus-X EDC? Main moved to EDC 0.18.2 on 1 December. That is the bridge. 1.0 is the next step, and it runs."
+    },
+    {
+     "start": 12.852,
+     "end": 21.328,
+     "text": "My advice: don't stay on 0.18 for long. 1.0 is a different product, so start the port now, on the release candidate.",
+     "frag": 1
+    },
+    {
+     "start": 21.328,
+     "end": 31.672,
+     "text": "The extensions are what we had to change: Catena-X scopes, lists of BPNs, and the EDR read from your own data plane.",
+     "frag": 2
+    },
+    {
+     "start": 31.672,
+     "end": 43.921,
+     "text": "For your apps: Management API v3 answers 404 on 1.0. The SDK, TestLab and the Industry Core Hub need a v4 dialect.",
+     "frag": 3
+    },
+    {
+     "start": 43.921,
+     "end": 51.549,
+     "text": "And live agreements: there is no in-place database upgrade, so decide early how you move them.",
+     "frag": 4
+    }
+   ]
+  },
+  {
+   "id": "tx-port",
+   "audio": "audio/tx-port.mp3",
+   "duration": 47.88,
+   "spoken": "f61095eb1ab703a2",
+   "cues": [
+    {
+     "start": 0.0,
+     "end": 16.045,
+     "text": "So we ported Tractus-X EDC to 1.0. A fork with 44 commits, and on one laptop: connectors for Bob, Alice and Charlie, IdentityHub, BDRS, a twin registry and the Industry Core Hub."
+    },
+    {
+     "start": 16.045,
+     "end": 24.172,
+     "text": "The runtime is the classic single participant one, so the Management API stays on v4 with an API key.",
+     "frag": 1
+    },
+    {
+     "start": 24.172,
+     "end": 31.266,
+     "text": "Identity: Catena-X scopes mapped to DCP scopes, with VCDM 2 credentials.",
+     "frag": 2
+    },
+    {
+     "start": 31.266,
+     "end": 38.511,
+     "text": "Policy: cx-policy compiled against 1.0, and a right operand can be a list of BPNs.",
+     "frag": 3
+    },
+    {
+     "start": 38.511,
+     "end": 47.88,
+     "text": "And the data plane: siglet checks the tokens, and a small proxy stands in for the Tractus-X data plane.",
+     "frag": 4
+    }
+   ]
+  },
+  {
+   "id": "tx-results",
+   "audio": "audio/tx-results.mp3",
+   "duration": 41.703,
+   "spoken": "920896e8f0042f3e",
+   "cues": [
+    {
+     "start": 0.0,
+     "end": 3.158,
+     "text": "Then the gate, from empty volumes."
+    },
+    {
+     "start": 3.158,
+     "end": 5.631,
+     "text": "The data exchange: 18 of 18.",
+     "frag": 1
+    },
+    {
+     "start": 5.631,
+     "end": 16.44,
+     "text": "TestLab: the Tractus-X EDC end-to-end TCK, the connector smoke test and the CX-0126 part type suite, all green.",
+     "frag": 2
+    },
+    {
+     "start": 16.44,
+     "end": 19.632,
+     "text": "The Industry Core Hub journey: 10 of 10 checks.",
+     "frag": 3
+    },
+    {
+     "start": 19.632,
+     "end": 25.054,
+     "text": "The DCP TCK for IdentityHub and IssuerService.",
+     "frag": 4
+    },
+    {
+     "start": 25.054,
+     "end": 31.045,
+     "text": "In Bruno, the Industry Core suite: 148 requests, 330 tests.",
+     "frag": 5
+    },
+    {
+     "start": 31.045,
+     "end": 35.004,
+     "text": "Data exchange and onboarding: 121 tests more.",
+     "frag": 6
+    },
+    {
+     "start": 35.004,
+     "end": 41.703,
+     "text": "And the same suites run in GitHub Actions on every push: 512 passed, none failed.",
+     "frag": 7
+    }
+   ]
+  },
+  {
+   "id": "tx-bruno",
+   "audio": "audio/tx-bruno.mp3",
+   "duration": 26.238,
+   "spoken": "1d579e7c16085f1d",
+   "cues": [
+    {
+     "start": 0.0,
+     "end": 7.686,
+     "text": "This is the Industry Core suite, run by the Bruno CLI with the same command as in CI."
+    },
+    {
+     "start": 7.686,
+     "end": 12.817,
+     "text": "A clean export of the collection: eleven folders, 148 requests."
+    },
+    {
+     "start": 12.817,
+     "end": 20.77,
+     "text": "bru run, with the local environment and the safe sandbox: preflight, provide, consume, and the refusals are tests too."
+    },
+    {
+     "start": 20.77,
+     "end": 26.238,
+     "text": "All 148 requests and 330 tests pass, in under two minutes."
+    }
+   ]
+  },
+  {
+   "id": "tx-params",
+   "audio": "audio/tx-params.mp3",
+   "duration": 51.827,
+   "spoken": "b3402ef6ca79f2de",
+   "cues": [
+    {
+     "start": 0.0,
+     "end": 7.082,
+     "text": "A developer told me that Bruno can't parameterize. So I checked it on the stack. It can."
+    },
+    {
+     "start": 7.082,
+     "end": 16.382,
+     "text": "With environments: the stack is a file, not code, and the same requests run against the workshop or a cloud stack.",
+     "frag": 1
+    },
+    {
+     "start": 16.382,
+     "end": 21.049,
+     "text": "With a single value from outside, a secret from CI, for example.",
+     "frag": 2
+    },
+    {
+     "start": 21.049,
+     "end": 31.091,
+     "text": "With values handed from one request to the next: 68 of our requests pass on the agreement, the transfer or the EDR.",
+     "frag": 3
+    },
+    {
+     "start": 31.091,
+     "end": 41.378,
+     "text": "And with data-driven runs from a CSV or JSON file. On the right is a real run: one request, three rows, three connectors, 12 of 12 tests.",
+     "frag": 4
+    },
+    {
+     "start": 41.378,
+     "end": 51.827,
+     "text": "What Bruno does not give you is a test matrix: one environment per run, and an iteration repeats the whole run. For conformance, that is TestLab's job.",
+     "frag": 5
+    }
+   ]
+  },
+  {
+   "id": "tx-ci",
+   "audio": "audio/tx-ci.mp3",
+   "duration": 49.691,
+   "spoken": "c40cb5200cb77c91",
+   "cues": [
+    {
+     "start": 0.0,
+     "end": 5.991,
+     "text": "What runs on my laptop also runs in GitHub Actions, on every push."
+    },
+    {
+     "start": 5.991,
+     "end": 14.315,
+     "text": "The workflow builds the Tractus-X EDC fork, BDRS and IdentityHub from their public branches.",
+     "frag": 1
+    },
+    {
+     "start": 14.315,
+     "end": 21.421,
+     "text": "It starts the stack from empty volumes, onboards the three participants and issues their credentials.",
+     "frag": 2
+    },
+    {
+     "start": 21.421,
+     "end": 28.677,
+     "text": "Then it runs every suite: the data exchange, TestLab, the hub journey, and the three Bruno collections.",
+     "frag": 3
+    },
+    {
+     "start": 28.677,
+     "end": 34.354,
+     "text": "The Summary page shows one table, and the logs keep their colours.",
+     "frag": 4
+    },
+    {
+     "start": 34.354,
+     "end": 43.979,
+     "text": "A second job runs the workshop's Hello World test: green, then red on purpose, because a test that has never failed has proven nothing.",
+     "frag": 5
+    },
+    {
+     "start": 43.979,
+     "end": 49.691,
+     "text": "Run 10, today: 512 passed, none failed, in 11 minutes.",
+     "frag": 6
+    }
+   ]
+  },
+  {
+   "id": "tx-ichub-e2e",
+   "audio": "audio/tx-ichub-e2e.mp3",
+   "duration": 45.233,
+   "spoken": "c056d33f468de1db",
+   "cues": [
+    {
+     "start": 0.0,
+     "end": 12.458,
+     "text": "At the Community Days workshop, every team got a product. Team 07 got the Industry Core Hub, and I did the exercise on EDC 1.0."
+    },
+    {
+     "start": 12.458,
+     "end": 20.817,
+     "text": "The mission: a TestLab test in the hub's own repository, six tests from the spec. The pull request has its green check.",
+     "frag": 1
+    },
+    {
+     "start": 20.817,
+     "end": 28.003,
+     "text": "The tutorial's mock passes only one of three, because it departs from the hub's API.",
+     "frag": 2
+    },
+    {
+     "start": 28.003,
+     "end": 42.539,
+     "text": "Against the real hub, three of six passed. The hub was wrong, not the test: it answers 500 where the spec expects a result, and all three bugs are on upstream main.",
+     "frag": 3
+    },
+    {
+     "start": 42.539,
+     "end": 45.233,
+     "text": "Here is the run: three green, three red.",
+     "frag": 4
+    }
+   ]
+  },
+  {
+   "id": "tx-breaks",
+   "audio": "audio/tx-breaks.mp3",
+   "duration": 74.675,
+   "spoken": "cabb69ec000888c4",
+   "cues": [
+    {
+     "start": 0.0,
+     "end": 13.549,
+     "text": "So what does upstream EDC 1.0 break in Tractus-X EDC? Of the 363 upstream types it uses, 153 are gone."
+    },
+    {
+     "start": 13.549,
+     "end": 27.586,
+     "text": "The biggest: the data-plane framework is removed, and signalling is DPS 1.0 only. The Tractus-X data plane has no base left; our fork uses siglet and a small proxy.",
+     "frag": 1
+    },
+    {
+     "start": 27.586,
+     "end": 38.464,
+     "text": "The EDR store and Management API v3 are gone too. Our fork runs on v4 with an API key and reads the token from the consumer's data plane.",
+     "frag": 2
+    },
+    {
+     "start": 38.464,
+     "end": 46.603,
+     "text": "Modules are merged and Jackson moves to version 3: about forty Gradle modules to rewire.",
+     "frag": 3
+    },
+    {
+     "start": 46.603,
+     "end": 52.698,
+     "text": "Policies are validated more strictly, so cx-policy now takes a list of BPNs.",
+     "frag": 4
+    },
+    {
+     "start": 52.698,
+     "end": 62.287,
+     "text": "Upstream speaks only DSP 2025, so we backported DSP 0.8 for partners on 0.x.",
+     "frag": 5
+    },
+    {
+     "start": 62.287,
+     "end": 65.469,
+     "text": "The SQL schema needs a migration.",
+     "frag": 6
+    },
+    {
+     "start": 65.469,
+     "end": 74.675,
+     "text": "And identity changes: no default STS, stricter credential checks, and agreement retirement is now native.",
+     "frag": 7
+    }
+   ]
+  },
+  {
+   "id": "tx-findings",
+   "audio": "audio/tx-findings.mp3",
+   "duration": 57.446,
+   "spoken": "86529b91e827e872",
+   "cues": [
+    {
+     "start": 0.0,
+     "end": 4.412,
+     "text": "The port itself found six problems, and each one has a place to go."
+    },
+    {
+     "start": 4.412,
+     "end": 15.766,
+     "text": "BDRS rejects VCDM 2 presentations, so no 1.0 participant can resolve a BPN. Our fix is open as pull request 560.",
+     "frag": 1
+    },
+    {
+     "start": 15.766,
+     "end": 27.968,
+     "text": "The 1.0 data plane flow carries no Edc-Bpn header, and the registry needs it. Our proxy fails closed, but the real answer belongs to the Tractus-X data plane.",
+     "frag": 2
+    },
+    {
+     "start": 27.968,
+     "end": 33.959,
+     "text": "cx-policy refused a policy with two BPNs. Fixed in our fork.",
+     "frag": 3
+    },
+    {
+     "start": 33.959,
+     "end": 41.784,
+     "text": "An expired cached presentation turned every DSP request into a 401. Fixed in our fork.",
+     "frag": 4
+    },
+    {
+     "start": 41.784,
+     "end": 57.446,
+     "text": "The IssuerService approves an issuance without attested claims, and BDRS stores a malformed BPN. Those become issues: upstream for IdentityHub, downstream for BDRS.",
+     "frag": 6
+    }
+   ]
+  },
+  {
+   "id": "tx-waves",
+   "audio": "audio/tx-waves.mp3",
+   "duration": 42.353,
+   "spoken": "17e11257fcd105bb",
+   "cues": [
+    {
+     "start": 0.0,
+     "end": 6.118,
+     "text": "We would like to contribute in small pull requests, one topic each, in four waves."
+    },
+    {
+     "start": 6.118,
+     "end": 14.93,
+     "text": "Wave one works on today's releases: BDRS, the TestLab cases, three hub fixes and the hub's end-to-end test.",
+     "frag": 1
+    },
+    {
+     "start": 14.93,
+     "end": 29.408,
+     "text": "Wave two is the EDC 1.0 migration itself: an issue in tractusx-edc first, then eight pull requests from our fork. That is the one I need your decision on.",
+     "frag": 2
+    },
+    {
+     "start": 29.408,
+     "end": 37.941,
+     "text": "Wave three: the SDK, TestLab and the hub on a Management API v4 dialect.",
+     "frag": 3
+    },
+    {
+     "start": 37.941,
+     "end": 42.353,
+     "text": "And wave four, to agree on: the Bruno collections, and the stack with its CI.",
+     "frag": 4
+    }
+   ]
+  },
+  {
+   "id": "tx-repos",
+   "audio": "audio/tx-repos.mp3",
+   "duration": 26.889,
+   "spoken": "2e513c6618c13286",
+   "cues": [
+    {
+     "start": 0.0,
+     "end": 6.792,
+     "text": "This map shows where each piece goes, and where its code is today. Everything is public."
+    },
+    {
+     "start": 6.792,
+     "end": 11.227,
+     "text": "Upstream, in Eclipse EDC, two issues for IdentityHub.",
+     "frag": 1
+    },
+    {
+     "start": 11.227,
+     "end": 21.444,
+     "text": "Downstream, Tractus-X EDC, the Industry Core Hub, TestLab, BDRS and the SDK each have a branch ready in our forks.",
+     "frag": 6
+    },
+    {
+     "start": 21.444,
+     "end": 26.889,
+     "text": "The last row is an open question for you: where should the Bruno collections live?",
+     "frag": 7
+    }
+   ]
+  },
+  {
+   "id": "tx-asks",
+   "audio": "audio/tx-asks.mp3",
+   "duration": 39.056,
+   "spoken": "c3a8fcd6c91cff5a",
+   "cues": [
+    {
+     "start": 0.0,
+     "end": 2.972,
+     "text": "So, five questions for the maintainers."
+    },
+    {
+     "start": 2.972,
+     "end": 17.02,
+     "text": "Who owns EDC 1.0 in tractusx-edc? Lars, Mathias and Andrii carry it on GitHub today. Is there a plan, and is a pull request series from our fork welcome?",
+     "frag": 1
+    },
+    {
+     "start": 17.02,
+     "end": 23.707,
+     "text": "Who reviews tractusx-edc, the SDK and TestLab, and the Industry Core tests?",
+     "frag": 2
+    },
+    {
+     "start": 23.707,
+     "end": 27.434,
+     "text": "Where should the Bruno collections live, and in which format?",
+     "frag": 3
+    },
+    {
+     "start": 27.434,
+     "end": 33.645,
+     "text": "What should the SDK dialect for Management API v4 be called?",
+     "frag": 4
+    },
+    {
+     "start": 33.645,
+     "end": 39.056,
+     "text": "And is an EDC 1.0 profile wanted in the starter kit?",
+     "frag": 5
+    }
+   ]
+  },
+  {
+   "id": "checklist",
+   "audio": "audio/checklist.mp3",
+   "duration": 27.911,
+   "spoken": "2fffedf35bfac3b9",
+   "cues": [
+    {
+     "start": 0.0,
+     "end": 17.287,
+     "text": "Before you plan your cutover to Tractus-X EDC on 1.0, here is a checklist of eight items: the extensions, Management API v4, the policies, the data plane and the EDR, DSP, and identity."
+    },
+    {
+     "start": 17.287,
+     "end": 27.911,
+     "text": "Tick them in the deck. The one that matters most is the last: gate from empty volumes, with the TCKs, TestLab and the Industry Core suite."
+    }
+   ]
+  },
+  {
+   "id": "questions",
+   "audio": "audio/questions.mp3",
+   "duration": 15.093,
+   "spoken": "0bfe35beb41f6f4b",
+   "cues": [
+    {
+     "start": 0.0,
+     "end": 8.58,
+     "text": "Now it's your turn. What does EDC 1.0 break in your Tractus-X setup that is not on these slides?"
+    },
+    {
+     "start": 8.58,
+     "end": 14.396,
+     "text": "Our fork, the stack, the Bruno suites and this deck are all public, on GitHub."
+    },
+    {
+     "start": 14.396,
+     "end": 15.093,
+     "text": "Thank you!"
+    }
+   ]
+  }
+ ]
+}

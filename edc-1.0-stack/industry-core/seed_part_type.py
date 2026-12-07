@@ -32,7 +32,7 @@ for the umbrella):
   python3 seed_part_type.py --api v4 --management http://localhost:19181/management --dtr http://localhost:14243/api/v3 \
       --dtr-internal http://dtr:4243/api/v3 --data-server http://localhost:19080 --data-server-internal http://submodelserver:8080 \
       --dsp http://provider:8082/api/v1/dsp/2025-1 --owner-bpn BPNL000000000001 --provider-bpn BPNL000000000001 \
-      --consumer-bpn BPNL000000000002 --base-config ../../practice/edc10-run-config.yaml --out /tmp/cx0126.yaml
+      --consumer-bpn BPNL000000000002 --base-config ../config/testlab-run-config.yaml --out /tmp/cx0126.yaml
 
 Local test data only.
 """
@@ -133,6 +133,9 @@ def main():
     p.add_argument("--other-bpn", default="BPNL000000000099", help="a customer other than the consumer (TC-17)")
     p.add_argument("--partner-bpn", default="", help="a partner that may use the registry but has no twin ids released "
                    "(TC-17 from the unreleased side); without it the registry is offered to the consumer only")
+    p.add_argument("--uniqueid-inbox-internal", default="",
+                   help="the Unique ID Push receiver backend as the provider's data plane reaches it (industry-core/uniqueid-inbox);"
+                        " given, the provider offers a connect-to-parent inbox for industry-core/cx0126-uniqueid")
     p.add_argument("--base-config", required=True, help="TestLab run config to extend")
     p.add_argument("--out", required=True, help="where to write the CX-0126 run config")
     args = p.parse_args()
@@ -164,6 +167,17 @@ def main():
                                                   {"leftOperand": "BusinessPartnerNumber", "operator": "isAnyOf",
                                                    "rightOperand": [b for b in (args.consumer_bpn, args.partner_bpn) if b]}])
     provider.contract(ids["dtr-contract"], ids["dtr-access"], ids["dtr-usage"], ids["dtr"])
+
+    if args.uniqueid_inbox_internal:
+        # Unique ID Push (Industry Core KIT, API 2.1.0): the provider receives connect-to-parent notifications from the
+        # consumer, through its data plane, at its backend's inbox. Offered to the consumer only, for cx.core.industrycore:1.
+        inbox, inbox_contract = f"{PREFIX}uip-parent-{run}", f"{PREFIX}uip-parent-contract-{run}"
+        provider.asset(inbox, {"description": "Unique ID Push connect-to-parent inbox (CX-0126 seed)",
+                               "http://purl.org/dc/terms/type": {"@id": "https://w3id.org/catenax/taxonomy#UniqueIdPushConnectToParentNotification"},
+                               "https://w3id.org/catenax/ontology/common#version": "2.1"},
+                       {"baseUrl": f"{args.uniqueid_inbox_internal.rstrip('/')}/{args.provider_bpn}/uniqueidpush/connect-to-parent",
+                        "proxyPath": "false", "proxyQueryParams": "false", "proxyMethod": "true", "proxyBody": "true"})
+        provider.contract(inbox_contract, ids["access"], ids["pti-usage"], inbox)
 
     href_base = (args.dataplane_public or args.dsp).rstrip("/")
 
@@ -285,9 +299,10 @@ def main():
   digital_twin_type_filter:
     - name: digitalTwinType
       value: PartType
-  # inputs of the Unique ID Push cases, which the published TCK does not contain yet
-  unique_id_push_receiver_bpn: {args.consumer_bpn}
-  unique_id_push_sender_bpn: {args.provider_bpn}
+  # inputs of the Unique ID Push cases (industry-core/cx0126-uniqueid; the published TCK does not contain them yet):
+  # the SUT (provider) receives connect-to-parent, the engine (consumer) sends it
+  unique_id_push_receiver_bpn: {args.provider_bpn}
+  unique_id_push_sender_bpn: {args.consumer_bpn}
   unique_id_push_catena_x_id: {twin}
   unique_id_push_manufacturer_id: {args.provider_bpn}
   unique_id_push_manufacturer_part_id: {part}
