@@ -1,6 +1,6 @@
 # Plan: the Industry Core on Tractus-X EDC 1.0
 
-Goal: run the Industry Core tests against two Tractus-X EDC control planes on Eclipse EDC 1.0.0-RC8 (this stack),
+Goal: run the Industry Core tests against two Tractus-X EDC control planes on Eclipse EDC 1.0.0-RC9 (this stack),
 and run the same tests against the 0.12.3 umbrella. A test that passes on 0.12.3 and fails on 1.0 is then a migration
 finding, not a test or setup problem.
 
@@ -17,7 +17,7 @@ values of this stack only; see [README.md](README.md#repositories).
 - [x] **Phase 1: Industry Core building blocks in the 1.0 stack**
   - [x] Digital Twin Registry 0.12.0, `local` profile, configured like the umbrella
   - [x] `Edc-Bpn` and `Edc-Contract-Agreement-Id` headers in `tx-data-proxy` (DID → BPN map)
-  - [x] TestLab run config with registry, helpers and mock server (`practice/edc10-run-config.yaml`)
+  - [x] TestLab run config with registry, helpers and mock server (`config/testlab-run-config.yaml`)
   - [x] Push transfers: `tx-data-proxy` as `HttpData-PUSH` data plane on both sides
 - [x] **Phase 2: TestLab smoke suite on 1.0** (17/17)
   - [x] SDK `neptune`: agreement retirement over v4 (`a4e5d23`), push destination in `dataplaneMetadata` (`b894276`)
@@ -30,7 +30,9 @@ values of this stack only; see [README.md](README.md#repositories).
   - [x] TC-17 from the side of a partner without a release: a third participant, partner (Charlie, BPNL…03), and
     `industry-core/cx0126-partner` (it needed the cx-policy fix for list right operands, fork `46d988a5`)
   - [x] SingleLevelBomAsPlanned 3.0.0 / SingleLevelUsageAsPlanned 2.0.0: `industry-core/cx0126-planned`
-  - [ ] Unique ID Push cases (the run config carries their inputs; no test yet)
+  - [x] Unique ID Push (Industry Core KIT, API 2.1.0): a receiver backend, `industry-core/uniqueid-inbox`, and
+    `industry-core/cx0126-uniqueid`: Alice pushes connect-to-parent through Bob's data plane; accepted once, then 409,
+    403 (another sender in the header), 422 (another receiver), 400 (no listOfItems), 401 (no token)
 - [x] **Phase 4: BPN resolution (BDRS)**
   - [x] BDRS accepts VCDM 2.0 presentations and reads VCDM 2.0 status lists
     (`repos/bpn-did-resolution-service`, branch `feat/vcdm2-presentations`: `c065f05`, `575d80d`)
@@ -60,6 +62,9 @@ values of this stack only; see [README.md](README.md#repositories).
   - [x] Same fix for the data exchange collection (`bruno/tractusx-edc10-data-exchange`, commit `d2838d0`)
   - [x] Partner Charlie with his own connector, BOM as planned (CX-0126), serialized parts and BOM as built (CX-0127):
     121 requests, 271 tests
+  - [x] Unique ID Push both ways (`10-Unique-ID-Push`): Alice offers a connect-to-parent inbox and Bob pushes to it
+    (the roles turned round), Bob offers a connect-to-child inbox and Alice pushes to it; 7 refusals: 148 requests,
+    330 tests
 - [x] **Bruno for the identity layer** (`bruno/tractusx-edc10-onboarding`): IdentityHub, STS, DCP presentation query,
   IssuerService, BDRS; onboarding a new participant; 8 refusals: 33 requests, 80 tests
 - [x] **Security: vulnerability scan and critical fixes** ([SECURITY.md](SECURITY.md))
@@ -88,6 +93,7 @@ values of this stack only; see [README.md](README.md#repositories).
 | CX-0126 TC-17 as a partner without a release (`industry-core/cx0126-partner`, 4 checks) | – | 1/1 |
 | CX-0126 bill of material as planned (`industry-core/cx0126-planned`, 20 checks) | – | 2/2 |
 | CX-0127 serialized parts (`industry-core/cx0127-built`, 30 checks) | – | 3/3 |
+| CX-0126 Unique ID Push connect-to-parent (`industry-core/cx0126-uniqueid`, 8 checks) | – | 1/1 |
 | 4 Tractus-X EDC E2E TCK tests (`./tck.sh`) | – | 4/4 |
 | `./e2e.sh` (data exchange, EDR, refusals) | – | 18/18 |
 | Dataspace Protocol TCK 1.0.3 (fork harness, embedded runtime) | – | 65/65 |
@@ -96,7 +102,7 @@ values of this stack only; see [README.md](README.md#repositories).
 | DCP TCK 1.2.2, issuer service (`./dcp-tck.sh`: issuance.issuer) | – | 41/41 |
 | Industry Core Hub backend unit tests (pytest, in the ICHub image) | – | 637 passed, 15 skipped |
 | Bruno `tractusx-edc10-data-exchange` | – | 18/18 requests, 41/41 tests |
-| Bruno `tractusx-edc10-industry-core` (positive and negative; partner, BOM, serialized parts, negotiation step by step, registry API) | – | 121/121 requests, 271/271 tests |
+| Bruno `tractusx-edc10-industry-core` (positive and negative; partner, BOM, serialized parts, negotiation step by step, registry API, Unique ID Push) | – | 148/148 requests, 330/330 tests |
 | Bruno `tractusx-edc10-onboarding` (identity layer, positive and negative) | – | 33/33 requests, 80/80 tests |
 | Industry Core Hub journey (`./ichub-journey.sh`) | not deployed | 9/9 |
 
@@ -106,9 +112,9 @@ All rows were run again on the hardened stack after a full reset.
 
 | Component | In the stack | Notes |
 |---|---|---|
-| Tractus-X EDC control plane on EDC 1.0.0-RC8 | ✅ provider and consumer | Fork `ma3u/tractusx-edc`, branch `edc-1.0`; single participant runtime, Management API v4 |
-| IdentityHub 1.0.0-RC8 | ✅ | `runtimes/identity-hub` (upstream BOM + SQL + super-user seed); wallets, DIDs, STS |
-| IssuerService 1.0.0-RC8 | ✅ | `runtimes/issuerservice`; DCP issuance with database attestation, VCDM 2.0 |
+| Tractus-X EDC control plane on EDC 1.0.0-RC9 | ✅ provider and consumer | Fork `ma3u/tractusx-edc`, branch `edc-1.0`; single participant runtime, Management API v4 |
+| IdentityHub 1.0.0-RC9 | ✅ | `runtimes/identity-hub` (upstream BOM + SQL + super-user seed); wallets, DIDs, STS |
+| IssuerService 1.0.0-RC9 | ✅ | `runtimes/issuerservice`; DCP issuance with database attestation, VCDM 2.0 |
 | Data plane | ✅ siglet 0.1.7 + `tx-data-proxy` | siglet issues tokens over Data Plane Signaling; the proxy serves pull data and moves push data. The Tractus-X data plane on the dataplane SDK (M4d) is not built yet |
 | BDRS | ✅ patched (EDC 0.18.2) | Not yet on EDC 1.0 (Phase 4) |
 | Digital Twin Registry, submodel server | ✅ | DTR 0.12.0 hardened; TestLab's submodel server |
@@ -129,7 +135,7 @@ All rows were run again on the hardened stack after a full reset.
 | Partner visibility in the DTR (`Edc-Bpn`) | CX-0002 | ✅ Tractus-X data plane | ✅ `tx-data-proxy` (DID → BPN map) |
 | BPN → DID resolution | CX-0018 | ✅ BDRS 0.7.0 | ✅ patched BDRS |
 | Push transfer (`HttpData-PUSH`) | CX-0018 | ✅ | ✅ `tx-data-proxy` |
-| Notifications through the data plane | IC notifications | ✅ | ✅ |
+| Notifications through the data plane (Unique ID Push, both directions) | IC notifications | ✅ | ✅ `cx0126-uniqueid`, Bruno `10-Unique-ID-Push` |
 | Bill of material as planned (SingleLevelBomAsPlanned, SingleLevelUsageAsPlanned) | CX-0126 | ✅ (ICHub) | ✅ seed and ICHub |
 | Serialized parts (SerialPart, SingleLevelBomAsBuilt, SingleLevelUsageAsBuilt) | CX-0127 | – | ✅ seed |
 | Industry Core Hub | IC KIT | not deployed | ✅ backend and frontend, journey 9/9 |
@@ -174,6 +180,5 @@ All rows were run again on the hardened stack after a full reset.
 ## Next
 
 1. The KIT add-ons through ICHub (PCF, CCM, Ecopass), and serialized parts shared through ICHub instead of the seed.
-2. Unique ID Push cases (CX-0126 / CX-0127).
-3. Patched BDRS against 0.12.3 connectors (VCDM 1.1 path); BDRS on EDC 1.0.
-4. The remaining HIGH findings of [SECURITY.md](SECURITY.md) need upstream releases.
+2. Patched BDRS against 0.12.3 connectors (VCDM 1.1 path); BDRS on EDC 1.0.
+3. The remaining HIGH findings of [SECURITY.md](SECURITY.md) need upstream releases.

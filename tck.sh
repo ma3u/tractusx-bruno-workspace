@@ -22,11 +22,12 @@ cd "$(dirname "$0")"
 
 ROOT=$(cd .. && pwd)
 IMAGE=tx-testlab-neptune:local
-CONFIG="$ROOT/practice/edc10-run-config.yaml"
+CONFIG=${TESTLAB_CONFIG:-$PWD/config/testlab-run-config.yaml}
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 if [ -n "${REBUILD:-}" ] || ! docker --context orbstack image inspect "$IMAGE" >/dev/null 2>&1; then
+  mkdir -p "$WORK/image" # GNU rsync (CI runners) creates only the last directory of the target
   for r in tractusx-sdk tractusx-testlab; do
     rsync -a --exclude .git --exclude '.venv*' --exclude __pycache__ --exclude '.*_cache' --exclude dist --exclude build \
       "$ROOT/repos/$r/" "$WORK/image/$r/"
@@ -57,6 +58,6 @@ else
   TCK="$WORK/tck/e2e"
 fi
 
-docker --context orbstack run --rm --network tractus-x-edc-1-0_default \
-  -v "$TCK":/work -v "$CONFIG":/run-config.yaml:ro "$IMAGE" \
-  sh -c 'testlab validate index.yaml >/dev/null && testlab compile index.yaml -o /tmp/run.tck >/dev/null && testlab run /tmp/run.tck --config /run-config.yaml --yes'
+docker --context orbstack run --rm -e FORCE_COLOR -e COLUMNS --network tractus-x-edc-1-0_default \
+  -v "$TCK":/tck:ro -v "$CONFIG":/run-config.yaml:ro "$IMAGE" \
+  sh -c 'cp -r /tck /work/e2e && cd /work/e2e && testlab validate index.yaml >/dev/null && testlab compile index.yaml -o /tmp/run.tck >/dev/null && testlab run /tmp/run.tck --config /run-config.yaml --yes'

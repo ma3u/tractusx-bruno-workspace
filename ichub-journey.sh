@@ -28,14 +28,14 @@ FAILED=0
 
 check() { # name, condition (python expression over `r`), json
   if python3 -c "import json,sys; r=json.loads(sys.argv[1]); sys.exit(0 if ($2) else 1)" "$3" 2>/dev/null; then
-    echo "  ✓ $1"
+    printf '  \033[32m✓\033[0m %s\n' "$1"
   else
-    echo "  ✗ $1"; echo "    ${3:0:400}"; FAILED=$((FAILED + 1))
+    printf '  \033[31m✗\033[0m %s\n' "$1"; echo "    ${3:0:400}"; FAILED=$((FAILED + 1))
   fi
 }
 post() { curl -s -m 300 -H 'Content-Type: application/json' -X POST "$API$1" -d "$2"; }
 
-echo "provider: Bob shares $PART with Alice"
+printf '\033[1mprovider: Bob shares %s with Alice\033[0m\n' "$PART"
 # Bob in his own partner table, as "Bob (self)" like Caesar's ICHub: get_connector_info names him from it.
 post /partner-management/business-partner "{\"bpnl\":\"$BOB\",\"name\":\"Bob (self)\"}" >/dev/null # 500 when he exists already
 r=$(curl -s "$API/partner-management/business-partner/$BOB")
@@ -49,7 +49,7 @@ r=$(post /share/catalog-part "{\"manufacturerId\":\"$BOB\",\"manufacturerPartId\
 check "shared: twin with PartTypeInformation, SingleLevelBomAsPlanned, SingleLevelUsageAsPlanned" \
   "sorted(a['semanticId'].split('#')[1] for a in r['twin']['allAspects']) == ['PartTypeInformation', 'SingleLevelBomAsPlanned', 'SingleLevelUsageAsPlanned']" "$r"
 
-echo "consumer: Alice's side finds and reads it"
+printf '\033[1mconsumer: Alice\047s side finds and reads it\033[0m\n'
 curl -s -X DELETE "$API/discover/cache" >/dev/null
 r=$(post /discover/registries "{\"counterPartyId\":\"$BOB\"}")
 check "Bob's registry found by BPN" "len(r) >= 1 and all(x.get('asset_id') for x in r)" "$r"
@@ -79,5 +79,9 @@ check "PartTypeInformation carries the part number" \
 check "all three aspects belong to the shared twin (same catenaXId)" "len({v.get('catenaXId') for v in r['submodels'].values()}) == 1" "$r"
 
 echo
-[ "$FAILED" -eq 0 ] && echo "ICHub journey on EDC 1.0: all checks passed (part $PART)" || echo "ICHub journey on EDC 1.0: $FAILED check(s) failed (part $PART)"
+if [ "$FAILED" -eq 0 ]; then
+  printf '\033[1;32mICHub journey on EDC 1.0: all checks passed (part %s)\033[0m\n' "$PART"
+else
+  printf '\033[1;31mICHub journey on EDC 1.0: %s check(s) failed (part %s)\033[0m\n' "$FAILED" "$PART"
+fi
 exit "$FAILED"
